@@ -56,6 +56,8 @@ button:active { transform: scale(.95); background: var(--selection); }
 .ring .value small { font-size: 26px; margin-left: 2px; }
 .ring .name { font-size: 20px; margin-top: 20px; color: var(--color); }
 .ring .note { margin-top: 10px; font-size: 24px; }
+#stats.no-gpu .gpu { display: none; }
+#stats.no-gpu #rings { grid-template-columns: 1fr; padding: 0 22%; }
 .meter { --color: var(--accent); }
 .meter .top { display: flex; justify-content: space-between; align-items: baseline; font-size: 20px; }
 .meter .value { font-size: 28px; }
@@ -242,9 +244,10 @@ function render(s) {
     setText(w.children[2].children[1], s.weather.wind);
   }
 
-  stats.cpu(s.cpu.use, `${s.cpu.temp}°C`);
+  stats.cpu(s.cpu.use, s.cpu.temp === null ? "" : `${s.cpu.temp}°C`);
+  $("#stats").classList.toggle("no-gpu", !s.gpu);
   if (s.gpu) {
-    stats.gpu(s.gpu.use, `${s.gpu.temp}°C ${s.gpu.power}W`);
+    stats.gpu(s.gpu.use, `${s.gpu.temp}°C` + (s.gpu.power === null ? "" : ` ${s.gpu.power}W`));
     stats.vram(s.gpu.used, s.gpu.total);
   }
   stats.mem(s.mem.used, s.mem.total);

@@ -84,14 +84,14 @@ def read(path):
         return f.read()
 
 
-def hwmon(chip):
+def hwmon(*chips):
     for name in glob.glob("/sys/class/hwmon/hwmon*/name"):
-        if read(name).strip() == chip:
+        if read(name).strip() in chips:
             return os.path.join(os.path.dirname(name), "temp1_input")
     return None
 
 
-CPU_TEMP = hwmon("k10temp")
+CPU_TEMP = hwmon("k10temp", "zenpower", "coretemp")
 last = {"cpu": None, "net": None}
 
 
@@ -132,10 +132,14 @@ def gpu():
     row = out(["nvidia-smi", "--format=csv,noheader,nounits",
                "--query-gpu=temperature.gpu,utilization.gpu,memory.used,memory.total,power.draw"])
     try:
-        temp, use, used, total, power = (float(x) for x in row.strip().split(","))
-    except ValueError:
+        *numbers, power = row.splitlines()[0].split(",")
+        temp, use, used, total = (float(x) for x in numbers)
+    except (IndexError, ValueError):
         return None
-    return {"temp": round(temp), "use": round(use), "used": used / 1024, "total": total / 1024, "power": round(power)}
+    # Many laptops report their power draw as [N/A].
+    watts = re.fullmatch(r"\s*([\d.]+)\s*", power)
+    return {"temp": round(temp), "use": round(use), "used": used / 1024, "total": total / 1024,
+            "power": round(float(watts[1])) if watts else None}
 
 
 def volume(target):

@@ -1,4 +1,4 @@
-# Omarchy Tablet
+# Desk Tablet
 
 An [Omarchy](https://omarchy.org/) plugin that turns an old Android tablet into a desk
 companion for your PC.
@@ -21,14 +21,25 @@ Dashboard  dashboard/server.py ◀─▶ USB (adb reverse) ◀─▶ Chrome on t
 Webcam     tablet camera ─▶ Chrome's live encoder ─▶ USB ─▶ ffmpeg ─▶ /dev/video10
 ```
 
-Built and tested on a Lenovo Tab P10 (TB-X705L, Android 8.1, 1920x1200) with an NVIDIA PC.
-Other tablets should work, but expect to adjust the screen size.
+Built and tested on a Lenovo Tab P10 (TB-X705L, Android 8.1, 1920x1200) with an AMD processor
+and an NVIDIA graphics card. Other setups should work, but expect to adjust the screen size.
+
+## Requirements
+
+| Needed for | On the PC | On the tablet |
+|---|---|---|
+| Everything | Omarchy with its Quickshell bar, `android-tools`, `python-gobject` | USB debugging, a USB cable |
+| Dashboard | | Chrome |
+| Monitor | [Sunshine](https://github.com/LizardByte/Sunshine) | [Moonlight](https://github.com/moonlight-stream/moonlight-android), the same network as the PC |
+| Webcam | `ffmpeg`, `v4l2loopback` | Chrome with camera access |
+
+The setup installs the PC packages, except Sunshine. The dashboard reads the temperature of AMD
+and Intel processors, and shows graphics card stats for NVIDIA only.
 
 ## Install
 
 On the tablet, turn on **USB debugging** in Developer options, connect it to the PC and
-allow the computer. Install [Moonlight](https://github.com/moonlight-stream/moonlight-android)
-for monitor mode. Then, on the PC:
+allow the computer. Install Moonlight for monitor mode. Then, on the PC:
 
 ```bash
 omarchy install service sunshine   # for monitor mode, if you don't have it yet

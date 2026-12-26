@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "io.github.ramous19.tablet",
-  "name": "Tablet",
+  "name": "Desk Tablet",
   "version": "1.0.0",
   "author": "ramous19",
   "license": "MIT",
@@ -10,7 +10,7 @@
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "plugin/BarWidget.qml" },
   "barWidget": {
-    "displayName": "Tablet",
+    "displayName": "Desk Tablet",
     "description": "Switch the tablet between monitor and dashboard, and see its battery and webcam.",
     "category": "Hardware",
     "allowMultiple": false,

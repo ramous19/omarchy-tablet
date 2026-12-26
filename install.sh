@@ -47,7 +47,15 @@ fi
 
 if [[ ! -e /etc/modprobe.d/tablet-camera.conf ]]; then
   echo "Installing the virtual webcam driver..."
-  modinfo v4l2loopback &>/dev/null || omarchy-pkg-add linux-omarchy-v4l2loopback
+  if ! modinfo v4l2loopback &>/dev/null; then
+    # Omarchy's kernels have a ready-made driver each; any other kernel builds its own.
+    kernel=$(<"/usr/lib/modules/$(uname -r)/pkgbase")
+    if pacman -Si "$kernel-v4l2loopback" &>/dev/null; then
+      omarchy-pkg-add "$kernel-v4l2loopback"
+    else
+      omarchy-pkg-add "$kernel-headers" v4l2loopback-dkms
+    fi
+  fi
   sudo install -m 644 config/modprobe-tablet-camera.conf /etc/modprobe.d/tablet-camera.conf
   sudo install -m 644 config/modules-load-tablet-camera.conf /etc/modules-load.d/tablet-camera.conf
   sudo modprobe v4l2loopback

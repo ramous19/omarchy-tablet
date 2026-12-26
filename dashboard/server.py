@@ -307,6 +307,17 @@ def websocket_messages(stream):
             yield (int.from_bytes(data, "big") ^ int.from_bytes(key, "big")).to_bytes(length, "big")
 
 
+@cached(2)
+def tablet():
+    """Status for the bar widget. Without a tablet, adb prints nothing to stdout."""
+    battery = dict(re.findall(r"^  (level|status): (\d+)", out(["adb", "shell", "dumpsys", "battery"]), re.M))
+    return {
+        "connected": "level" in battery,
+        "battery": int(battery.get("level", -1)),
+        "charging": battery.get("status") in ("2", "5"),
+    }
+
+
 def theme():
     try:
         with open(THEME, "rb") as f:
@@ -372,6 +383,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, "text/html; charset=utf-8", f.read())
         if path == "/state":
             return self.reply(200, body=json.dumps(state()).encode())
+        if path == "/tablet":
+            return self.reply(200, body=json.dumps({**tablet(), "webcam": camera.proc is not None}).encode())
         if path == "/camera":
             return self.camera_feed()
         if path in ("/font", "/font-bold"):

@@ -1,0 +1,16 @@
+{
+  "title": "Tablet",
+  "tooltip.dashboard": "Tablet: dashboard",
+  "tooltip.monitor": "Tablet: monitor",
+  "mode.dashboard": "Dashboard",
+  "mode.monitor": "Monitor",
+  "status.connected": "Connected by USB",
+  "status.disconnected": "Not plugged in",
+  "status.switching": "Switching…",
+  "battery": "Battery %1%",
+  "battery.charging": "Battery %1%, charging",
+  "webcam.on": "Webcam on",
+  "webcam.off": "Webcam off",
+  "setup.needed": "The tablet service isn't running. Run the setup to install or restart it.",
+  "setup.run": "Run setup"
+}

@@ -1,0 +1,16 @@
+{
+  "title": "טאבלט",
+  "tooltip.dashboard": "טאבלט: לוח בקרה",
+  "tooltip.monitor": "טאבלט: מסך",
+  "mode.dashboard": "לוח בקרה",
+  "mode.monitor": "מסך",
+  "status.connected": "מחובר ב-USB",
+  "status.disconnected": "לא מחובר",
+  "status.switching": "מחליף…",
+  "battery": "סוללה %1%",
+  "battery.charging": "סוללה %1%, בטעינה",
+  "webcam.on": "מצלמת הרשת פועלת",
+  "webcam.off": "מצלמת הרשת כבויה",
+  "setup.needed": "שירות הטאבלט אינו פועל. יש להריץ את ההתקנה כדי להתקין או להפעיל אותו מחדש.",
+  "setup.run": "הפעלת ההתקנה"
+}

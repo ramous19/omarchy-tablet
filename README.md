@@ -1,6 +1,7 @@
 # Omarchy Tablet
 
-Turns an old Android tablet into a desk companion for an [Omarchy](https://omarchy.org/) PC.
+An [Omarchy](https://omarchy.org/) plugin that turns an old Android tablet into a desk
+companion for your PC.
 
 ![The dashboard, with example data](preview.png)
 
@@ -8,6 +9,9 @@ Turns an old Android tablet into a desk companion for an [Omarchy](https://omarc
 - **Dashboard:** clock, calendar, weather, PC stats, media, volume, workspaces and app
   buttons, in the colors of the current Omarchy theme.
 - **Webcam:** the tablet's front or back camera, as a normal webcam on the PC.
+- **Bar widget:** switch between monitor and dashboard, and see the battery and webcam.
+
+![The bar widget's card](card.png)
 
 The tablet shows the dashboard until you switch it to monitor mode.
 
@@ -28,14 +32,14 @@ for monitor mode. Then, on the PC:
 
 ```bash
 omarchy install service sunshine   # for monitor mode, if you don't have it yet
-git clone https://github.com/ramous19/omarchy-tablet ~/Work/omarchy-tablet
-~/Work/omarchy-tablet/install.sh
+omarchy plugin add https://github.com/ramous19/omarchy-tablet --enable
 ```
 
-`install.sh` links this checkout into place, so keep the folder where it is. It asks for your
-password only to set up the virtual webcam driver.
+Click the tablet icon in the bar and choose **Run setup**. It installs what the tablet needs and
+asks for your password only to set up the virtual webcam driver. You can also run `install.sh`
+yourself.
 
-Add a shortcut to `~/.config/hypr/bindings.lua`:
+For a keyboard shortcut, add this to `~/.config/hypr/bindings.lua`:
 
 ```lua
 o.bind("SUPER + CTRL + M", "Tablet monitor on/off", "tablet-monitor toggle")
@@ -66,6 +70,9 @@ Tap **Camera** on the dashboard and allow the camera when Chrome asks. The webca
 
 ## Use
 
+Click the tablet icon in the bar for the card, or right-click it to switch modes at once. The bar
+is on the tablet's screen too, so you can go back to the dashboard by touch.
+
 | Command | What it does |
 |---|---|
 | `tablet-monitor toggle` | Switch between monitor and dashboard |
@@ -85,14 +92,43 @@ Tap **Camera** on the dashboard and allow the camera when Chrome asks. The webca
 | `dashboard/index.html` | How the dashboard looks and behaves |
 | `dashboard/server.py` | PC stats, and the commands behind the buttons (`APPS`, `COMMANDS`) |
 | `bin/tablet-monitor` | Switching between monitor and dashboard |
+| `plugin/BarWidget.qml` | The bar icon and its card |
+| `plugin/i18n/` | The widget's text, one file per language |
 
-A change to `index.html` shows up when the page reloads (`tablet-monitor dashboard`). After
-changing `server.py`, run `systemctl --user restart desk-dashboard`.
+To work on a checkout of your own, link it in and run its setup:
+
+```bash
+git clone https://github.com/ramous19/omarchy-tablet ~/Work/omarchy-tablet
+ln -s ~/Work/omarchy-tablet ~/.config/omarchy/plugins/io.github.ramous19.tablet
+~/Work/omarchy-tablet/install.sh
+omarchy plugin enable io.github.ramous19.tablet
+```
+
+| After changing | Run |
+|---|---|
+| `index.html` | `tablet-monitor dashboard` |
+| `server.py` | `systemctl --user restart desk-dashboard` |
+| anything in `plugin/` | `omarchy restart shell` |
+
+## Remove
+
+```bash
+tablet-monitor off
+systemctl --user disable --now desk-dashboard
+rm ~/.local/bin/tablet-monitor ~/.local/share/desk-dashboard
+rm ~/.config/systemd/user/{desk-dashboard,sunshine-tablet}.service
+omarchy plugin remove io.github.ramous19.tablet
+sudo rm /etc/modprobe.d/tablet-camera.conf /etc/modules-load.d/tablet-camera.conf
+```
+
+Your settings and pairings stay in `~/.config/omarchy-tablet` and `~/.config/sunshine-tablet`
+until you delete those folders.
 
 ## Privacy
 
 - The dashboard listens on `127.0.0.1` only, and refuses requests from other websites.
 - Buttons can only run the commands listed in `server.py`.
+- The bar widget asks the dashboard for its status only while its card is open.
 - Your tablet's serial number, passwords and pairing keys stay in `~/.config/omarchy-tablet`
   and `~/.config/sunshine-tablet`, outside this repo.
 

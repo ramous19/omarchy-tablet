@@ -1,0 +1,9 @@
+[Unit]
+Description=Sunshine stream of the virtual TABLET screen
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/sunshine %h/.config/sunshine-tablet/sunshine.conf
+Restart=on-failure
+RestartSec=3s

@@ -1,0 +1,7 @@
+__pycache__/
+# Pairing keys, passwords and device settings live in ~/.config, never here.
+credentials/
+state.json
+web-login
+*.pem
+*.log

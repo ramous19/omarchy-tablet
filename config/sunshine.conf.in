@@ -1,0 +1,16 @@
+sunshine_name = Desk Tablet
+port = 48989
+output_name = TABLET
+capture = wlr
+stream_audio = disabled
+controller = disabled
+native_pen_touch = enabled
+system_tray = disabled
+upnp = disabled
+origin_web_ui_allowed = pc
+file_apps = @HOME@/.config/sunshine-tablet/apps.json
+file_state = @HOME@/.config/sunshine-tablet/state.json
+credentials_file = @HOME@/.config/sunshine-tablet/state.json
+pkey = @HOME@/.config/sunshine-tablet/credentials/cakey.pem
+cert = @HOME@/.config/sunshine-tablet/credentials/cacert.pem
+log_path = @HOME@/.config/sunshine-tablet/sunshine.log

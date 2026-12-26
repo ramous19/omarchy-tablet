@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="google" content="notranslate">
+<title>Desk</title>
+<style>
+@font-face { font-family: Desk; src: url(/font); }
+@font-face { font-family: Desk; font-weight: bold; src: url(/font-bold); }
+:root {
+  --background: #1a1b26; --lighter_background: #24283b; --selection: #292e42; --muted: #414868;
+  --foreground: #a9b1d6; --bright_foreground: #c0caf5; --dark_foreground: #565f89;
+  --accent: #7aa2f7; --red: #f7768e; --yellow: #e0af68; --green: #9ece6a; --magenta: #ad8ee6; --cyan: #449dab;
+}
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: var(--background); color: var(--foreground); font: 16px Desk, monospace;
+  display: grid; gap: 14px; padding: 16px;
+  grid-template-columns: 1.15fr 1.1fr .9fr; grid-template-rows: 1fr auto auto;
+  transition: opacity .6s;
+}
+body.offline { opacity: .35; }
+.card { background: var(--lighter_background); border-radius: 14px; padding: 20px; min-width: 0; min-height: 0; }
+.label { color: var(--dark_foreground); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+button {
+  font: inherit; color: var(--foreground); background: var(--lighter_background); border: 0;
+  border-radius: 14px; transition: transform .08s, background .15s; touch-action: manipulation;
+}
+button:focus { outline: none; }
+button:active { transform: scale(.95); background: var(--selection); }
+
+#now { display: flex; flex-direction: column; justify-content: space-between; }
+#time { font-size: 120px; line-height: 1; color: var(--bright_foreground); letter-spacing: -.04em; }
+#time small { font-size: 40px; color: var(--dark_foreground); letter-spacing: 0; margin-left: 10px; }
+#date { font-size: 22px; margin-top: 12px; color: var(--accent); }
+#weather { display: flex; align-items: center; gap: 18px; min-height: 60px; }
+#weather .icon { font-size: 46px; width: 68px; color: var(--yellow); }
+#weather .wind { margin-top: 4px; font-size: 14px; color: var(--dark_foreground); }
+#weather .temp { font-size: 36px; color: var(--bright_foreground); }
+
+#calendar { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; line-height: 30px; }
+#calendar span { color: var(--dark_foreground); font-size: 13px; }
+#calendar .today { background: var(--accent); color: var(--background); border-radius: 8px; }
+
+#stats { display: flex; flex-direction: column; justify-content: space-between; font-weight: bold; color: var(--bright_foreground); }
+#rings { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; text-align: center; }
+.ring { position: relative; }
+.ring svg { display: block; width: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 11; stroke: var(--muted); }
+.ring .fill { stroke: var(--color); stroke-linecap: round; stroke-dasharray: 0 1000; transition: stroke-dasharray .8s, stroke .4s; }
+.ring .middle { position: absolute; left: 0; right: 0; top: 0; padding-top: 50%; line-height: 1; }
+.ring .middle > div { position: absolute; left: 0; right: 0; }
+.ring .value { font-size: 50px; letter-spacing: -.04em; margin-top: -38px; }
+.ring .value small { font-size: 26px; margin-left: 2px; }
+.ring .name { font-size: 20px; margin-top: 20px; color: var(--color); }
+.ring .note { margin-top: 10px; font-size: 24px; }
+.meter { --color: var(--accent); }
+.meter .top { display: flex; justify-content: space-between; align-items: baseline; font-size: 20px; }
+.meter .value { font-size: 28px; }
+.meter .value small { font-size: 18px; font-weight: normal; margin-left: 6px; }
+.meter .bar { height: 18px; margin-top: 8px; border-radius: 9px; background: var(--muted); overflow: hidden; }
+.meter .bar i { display: block; height: 100%; border-radius: 9px; background: var(--color); transform: translateX(-100%); transition: transform .8s, background .4s; }
+.gpu { --color: var(--magenta); }
+.cpu { --color: var(--accent); }
+.warm { --color: var(--yellow); }
+.hot { --color: var(--red); }
+#net { display: grid; grid-template-columns: 1fr 1fr; font-size: 24px; }
+#net span:last-child { text-align: right; }
+#net b { color: var(--green); }
+
+#media { display: flex; flex-direction: column; gap: 14px; }
+#track { display: flex; gap: 16px; align-items: center; flex: 1; min-height: 0; }
+#art { width: 112px; height: 112px; flex: none; border-radius: 10px; background: var(--selection) center/cover;
+  display: grid; place-items: center; font-size: 46px; color: var(--muted); }
+#meta { min-width: 0; }
+#title { font-size: 20px; line-height: 1.3; color: var(--bright_foreground); max-height: 2.6em; overflow: hidden; }
+#artist { margin-top: 6px; color: var(--dark_foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#controls { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; }
+#controls button { height: 60px; font-size: 30px; background: var(--selection); }
+#controls #play { background: var(--accent); color: var(--background); }
+#volume { display: flex; align-items: center; gap: 12px; }
+#volume button { width: 52px; height: 52px; font-size: 26px; background: var(--selection); flex: none; }
+#volume output { width: 42px; text-align: right; }
+#slider { flex: 1; height: 52px; position: relative; touch-action: none; }
+#slider::before { content: ""; position: absolute; left: 0; right: 0; top: 20px; height: 12px; border-radius: 6px; background: var(--selection); }
+#slider i { position: absolute; left: 0; top: 20px; height: 12px; border-radius: 6px; background: var(--accent); }
+#slider i::after { content: ""; position: absolute; right: -13px; top: -7px; width: 26px; height: 26px; border-radius: 50%; background: var(--bright_foreground); }
+
+#now { position: relative; }
+#preview { position: absolute; left: 0; right: 0; bottom: 0; top: 0; border-radius: 14px; overflow: hidden; background: #000; display: none; }
+#preview.live { display: block; }
+#preview video { width: 100%; height: 100%; object-fit: contain; }
+#preview video.mirror { transform: scaleX(-1); }
+#preview .live-tag { position: absolute; left: 14px; top: 14px; padding: 6px 12px; border-radius: 8px; background: var(--red); color: var(--background); }
+#preview button { position: absolute; right: 14px; bottom: 14px; height: 60px; padding: 0 20px; }
+
+.row { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 14px; }
+.row button { height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 14px; }
+.row button b { font-weight: normal; font-size: 34px; line-height: 1; color: var(--accent); }
+#tools button { height: 76px; }
+#tools button b { font-size: 26px; color: var(--foreground); }
+#tools .on { background: var(--selection); }
+#tools .on b { color: var(--yellow); }
+#tools .alert b { color: var(--red); }
+#tools #monitor { background: var(--accent); color: var(--background); }
+#tools #monitor b { color: var(--background); }
+#tools .ws b { font-size: 24px; color: var(--muted); }
+#tools .ws.used b { color: var(--foreground); }
+#tools .ws.active { background: var(--selection); }
+#tools .ws.active b { color: var(--accent); }
+</style>
+</head>
+<body>
+<section class="card" id="now">
+  <div><div id="time"></div><div id="date"></div></div>
+  <div id="calendar"></div>
+  <div id="weather"></div>
+  <div id="preview"><video muted playsinline></video><span class="live-tag">Webcam on</span><button id="flip">Flip camera</button></div>
+</section>
+
+<section class="card" id="stats">
+  <div id="rings"></div>
+  <div class="meter gpu" id="vram"></div>
+  <div class="meter cpu" id="mem"></div>
+  <div id="net"><span><b>&darr;</b> <span id="down"></span></span><span><b>&uarr;</b> <span id="up"></span></span></div>
+</section>
+
+<section class="card" id="media">
+  <div id="track"><div id="art"></div><div id="meta"><div id="title"></div><div id="artist"></div></div></div>
+  <div id="controls">
+    <button data-do="media" data-arg="Previous">&#xF04AE;</button>
+    <button data-do="media" data-arg="PlayPause" id="play"></button>
+    <button data-do="media" data-arg="Next">&#xF04AD;</button>
+  </div>
+  <div id="volume"><button data-do="mute" id="mute"></button><div id="slider"><i></i></div><output></output></div>
+</section>
+
+<nav class="row" id="apps">
+  <button data-do="app" data-arg="browser"><b>&#xF059F;</b>Browser</button>
+  <button data-do="app" data-arg="terminal"><b>&#xF018D;</b>Terminal</button>
+  <button data-do="app" data-arg="files"><b>&#xF024B;</b>Files</button>
+  <button data-do="app" data-arg="discord"><b>&#xF066F;</b>Discord</button>
+  <button data-do="app" data-arg="whatsapp"><b>&#xF05A3;</b>WhatsApp</button>
+  <button data-do="app" data-arg="youtube"><b>&#xF05C3;</b>YouTube</button>
+  <button data-do="app" data-arg="steam"><b>&#xF04D3;</b>Steam</button>
+  <button data-do="app" data-arg="copilot"><b>&#xF4B8;</b>Copilot</button>
+</nav>
+
+<nav class="row" id="tools">
+  <button class="ws" data-do="workspace" data-arg="1"><b>1</b></button>
+  <button class="ws" data-do="workspace" data-arg="2"><b>2</b></button>
+  <button class="ws" data-do="workspace" data-arg="3"><b>3</b></button>
+  <button class="ws" data-do="workspace" data-arg="4"><b>4</b></button>
+  <button class="ws" data-do="workspace" data-arg="5"><b>5</b></button>
+  <button data-do="mic" id="mic"><b></b>Mic</button>
+  <button id="camera"><b>&#xF05A0;</b><span>Camera</span></button>
+  <button data-do="night" id="night"><b>&#xF0594;</b>Night</button>
+  <button data-do="dnd"><b>&#xF009B;</b>Silence</button>
+  <button data-do="lock"><b>&#xF033E;</b>Lock</button>
+  <button data-do="monitor" id="monitor"><b>&#xF0379;</b>Monitor</button>
+</nav>
+
+<script>
+const $ = s => document.querySelector(s);
+const icon = n => String.fromCodePoint(n);
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+
+function tick() {
+  const d = new Date(), pad = n => String(n).padStart(2, "0");
+  $("#time").innerHTML = `${pad(d.getHours())}:${pad(d.getMinutes())}<small>${pad(d.getSeconds())}</small>`;
+  setText($("#date"), d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }));
+}
+
+let shownDay = "";
+function calendar() {
+  const now = new Date();
+  if (shownDay === now.toDateString()) return;
+  shownDay = now.toDateString();
+  const y = now.getFullYear(), m = now.getMonth();
+  const cells = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map(d => `<span>${d}</span>`);
+  cells.push(...Array(new Date(y, m, 1).getDay()).fill("<div></div>"));
+  for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++)
+    cells.push(`<div${d === now.getDate() ? ' class="today"' : ""}>${d}</div>`);
+  $("#calendar").innerHTML = cells.join("");
+}
+setInterval(() => { tick(); calendar(); }, 1000); tick(); calendar();
+
+const heat = (el, percent) => {
+  el.classList.toggle("warm", percent > 75 && percent <= 90);
+  el.classList.toggle("hot", percent > 90);
+};
+
+function ring(id, name) {
+  const el = document.createElement("div"), length = 2 * Math.PI * 44;
+  el.className = `ring ${id}`;
+  el.innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle class="fill" cx="50" cy="50" r="44"/></svg>
+    <div class="middle"><div class="value"><span></span><small>%</small></div><div class="name">${name}</div></div><div class="note"></div>`;
+  $("#rings").append(el);
+  return (percent, note) => {
+    setText(el.querySelector(".value span"), String(percent));
+    setText(el.querySelector(".note"), note);
+    // A round cap would show a dot at 0%.
+    el.querySelector(".fill").style.strokeDasharray = percent ? `${length * Math.min(100, percent) / 100} 1000` : "0 1000";
+    el.querySelector(".fill").style.opacity = percent ? 1 : 0;
+    heat(el, percent);
+  };
+}
+
+function meter(id, name) {
+  const el = $(`#${id}`);
+  el.innerHTML = `<div class="top"><span>${name}</span><span class="value"><span></span><small></small></span></div><div class="bar"><i></i></div>`;
+  return (used, total) => {
+    const percent = 100 * used / total;
+    setText(el.querySelector(".value span"), used.toFixed(1));
+    setText(el.querySelector("small"), `of ${total.toFixed(0)} GB`);
+    el.querySelector("i").style.transform = `translateX(${Math.min(100, percent) - 100}%)`;
+    heat(el, percent);
+  };
+}
+
+const stats = { cpu: ring("cpu", "CPU"), gpu: ring("gpu", "GPU"), vram: meter("vram", "VRAM"), mem: meter("mem", "Memory") };
+const rate = b => b > 1048576 ? `${(b / 1048576).toFixed(1)} MB/s` : `${Math.round(b / 1024)} KB/s`;
+
+let dragging = false, volume = 0;
+function showVolume(v) {
+  volume = v;
+  $("#slider i").style.width = `calc((100% - 26px) * ${v / 100} + 13px)`;
+  setText($("#volume output"), String(v));
+}
+
+function render(s) {
+  for (const [k, v] of Object.entries(s.theme)) document.documentElement.style.setProperty(`--${k}`, v);
+
+  if (s.weather.temp) {
+    const w = $("#weather");
+    if (!w.children.length) w.innerHTML = `<span class="icon"></span><span class="temp"></span><div><div></div><div class="wind"></div></div>`;
+    setText(w.children[0], s.weather.icon);
+    setText(w.children[1], s.weather.temp);
+    setText(w.children[2].children[0], s.weather.place);
+    setText(w.children[2].children[1], s.weather.wind);
+  }
+
+  stats.cpu(s.cpu.use, `${s.cpu.temp}°C`);
+  if (s.gpu) {
+    stats.gpu(s.gpu.use, `${s.gpu.temp}°C ${s.gpu.power}W`);
+    stats.vram(s.gpu.used, s.gpu.total);
+  }
+  stats.mem(s.mem.used, s.mem.total);
+  setText($("#down"), rate(s.net.down));
+  setText($("#up"), rate(s.net.up));
+
+  const m = s.media, art = $("#art");
+  setText($("#title"), m ? m.title : "Nothing playing");
+  setText($("#artist"), m ? m.artist : "");
+  setText($("#play"), icon(m && m.playing ? 0xF03E4 : 0xF040A));
+  const src = m && m.art || "";
+  if (art.dataset.src !== src) {
+    art.dataset.src = src;
+    art.style.backgroundImage = src ? `url(${JSON.stringify(src)})` : "";
+    art.textContent = src ? "" : icon(0xF075A);
+  }
+
+  if (!dragging) showVolume(s.audio.out.level);
+  setText($("#mute"), icon(s.audio.out.muted ? 0xF0581 : 0xF057E));
+  setText($("#mic b"), icon(s.audio.mic.muted ? 0xF036D : 0xF036C));
+  $("#mic").classList.toggle("alert", s.audio.mic.muted);
+  $("#night").classList.toggle("on", s.night);
+  for (const b of document.querySelectorAll(".ws")) {
+    const n = Number(b.dataset.arg);
+    b.classList.toggle("active", !!s.ws && s.ws.active === n);
+    b.classList.toggle("used", !!s.ws && s.ws.used.includes(n));
+  }
+}
+
+let busy = false;
+async function refresh() {
+  if (busy || document.hidden) return;
+  busy = true;
+  try {
+    const r = await fetch("/state");
+    render(await r.json());
+    document.body.classList.remove("offline");
+  } catch (e) {
+    document.body.classList.add("offline");
+  }
+  busy = false;
+}
+setInterval(refresh, 2000); refresh();
+document.addEventListener("visibilitychange", refresh);
+
+const send = (name, arg) => fetch("/do", {
+  method: "POST", headers: { "X-Desk": "1", "Content-Type": "application/json" }, body: JSON.stringify({ name, arg }),
+}).catch(() => {});
+
+document.addEventListener("click", async e => {
+  if (!document.fullscreenElement) {
+    try {
+      await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+      await screen.orientation.lock("landscape");
+    } catch (err) {}
+  }
+  const b = e.target.closest("[data-do]");
+  if (!b) return;
+  const arg = b.dataset.arg;
+  await send(b.dataset.do, b.dataset.do === "workspace" ? Number(arg) : arg);
+  setTimeout(refresh, 250);
+});
+
+const camera = { stream: null, feed: null, facing: "user" };
+
+// MediaRecorder bundles frames and adds a long delay, so the frames are taken straight from the
+// live WebRTC encoder and sent to the PC over the USB cable. The encoder only runs inside a call,
+// so the page calls itself; no video travels over that connection.
+async function startFeed(stream, onend) {
+  const kbps = 5000;
+  const from = new RTCPeerConnection({ encodedInsertableStreams: true }), to = new RTCPeerConnection();
+  const socket = new WebSocket(`ws://${location.host}/camera`);
+  const feed = { from, close() { onend = null; from.close(); to.close(); socket.close(); } };
+  const end = reason => { const f = onend; feed.close(); if (f) f(reason); };
+  try {
+    from.onicecandidate = e => { if (e.candidate) to.addIceCandidate(e.candidate); };
+    to.onicecandidate = e => { if (e.candidate) from.addIceCandidate(e.candidate); };
+    const [track] = stream.getVideoTracks();
+    track.contentHint = "motion";
+    const { sender } = from.addTransceiver(track, {
+      direction: "sendonly", streams: [stream], sendEncodings: [{ maxBitrate: kbps * 1000, maxFramerate: 30 }],
+    });
+    const encoded = sender.createEncodedStreams();
+    await new Promise((open, no) => {
+      socket.onopen = open;
+      socket.onerror = () => no(new Error("the PC refused the webcam connection"));
+    });
+    socket.onclose = () => end("the PC closed the webcam");
+
+    const reader = (encoded.readable || encoded.readableStream).getReader();
+    (async () => {
+      for (;;) {
+        const { value: frame, done } = await reader.read();
+        if (done || socket.readyState !== WebSocket.OPEN) return;
+        if (socket.bufferedAmount > 2000000) return end("the connection to the PC is stuck");
+        const message = new Uint8Array(frame.data.byteLength + 4);
+        new DataView(message.buffer).setUint32(0, frame.timestamp, true);
+        message.set(new Uint8Array(frame.data), 4);
+        socket.send(message);
+      }
+    })().catch(e => end(e.message));
+
+    await from.setLocalDescription(await from.createOffer());
+    await to.setRemoteDescription(from.localDescription);
+    await to.setLocalDescription(await to.createAnswer());
+    // Nothing measures the bandwidth here, so the bitrate is fixed.
+    const rate = `x-google-start-bitrate=${kbps};x-google-min-bitrate=${kbps};x-google-max-bitrate=${kbps}`;
+    const sdp = to.localDescription.sdp.replace(/(a=rtpmap:(\d+) VP8\/90000\r\n)/, `$1a=fmtp:$2 ${rate}\r\n`);
+    await from.setRemoteDescription({ type: "answer", sdp });
+    return feed;
+  } catch (e) {
+    feed.close();
+    throw e;
+  }
+}
+
+async function cameraOn() {
+  try {
+    const stream = camera.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: camera.facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+    });
+    stream.getVideoTracks()[0].onended = () => cameraOff("the tablet stopped the camera");
+    const feed = await startFeed(stream, cameraOff);
+    if (camera.stream !== stream) return feed.close();
+    camera.feed = feed;
+    const video = $("#preview video");
+    video.srcObject = stream;
+    video.classList.toggle("mirror", camera.facing === "user");
+    video.play();
+    $("#preview").classList.add("live");
+    $("#camera").classList.add("on");
+    setText($("#camera span"), "Stop");
+  } catch (e) {
+    cameraOff(e.message);
+  }
+}
+
+function cameraOff(error) {
+  const { stream, feed } = camera;
+  camera.stream = camera.feed = null;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (feed) feed.close();
+  $("#preview").classList.remove("live");
+  $("#preview video").srcObject = null;
+  $("#camera").classList.remove("on");
+  setText($("#camera span"), error ? "Failed" : "Camera");
+  if (error) console.error("camera:", error);
+}
+
+$("#camera").addEventListener("click", () => camera.stream ? cameraOff() : cameraOn());
+$("#flip").addEventListener("click", async () => {
+  cameraOff();
+  camera.facing = camera.facing === "user" ? "environment" : "user";
+  cameraOn();
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden && camera.stream) cameraOff(); });
+
+const slider = $("#slider");
+let pending = null;
+function drag(e) {
+  const box = slider.getBoundingClientRect();
+  showVolume(Math.round(100 * Math.max(0, Math.min(1, (e.clientX - box.left - 13) / (box.width - 26)))));
+  if (!pending) pending = setTimeout(() => { pending = null; send("volume", volume); }, 60);
+}
+slider.addEventListener("pointerdown", e => { dragging = true; slider.setPointerCapture(e.pointerId); drag(e); });
+slider.addEventListener("pointermove", e => { if (dragging) drag(e); });
+for (const type of ["pointerup", "pointercancel"]) slider.addEventListener(type, () => { setTimeout(() => { dragging = false; }, 400); });
+</script>
+</body>
+</html>

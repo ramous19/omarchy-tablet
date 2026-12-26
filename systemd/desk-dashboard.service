@@ -1,0 +1,13 @@
+[Unit]
+Description=Desk dashboard for the USB tablet
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+EnvironmentFile=%h/.config/omarchy-tablet/config
+ExecStart=/usr/bin/python3 -B %h/.local/share/desk-dashboard/server.py
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=graphical-session.target

@@ -21,6 +21,11 @@ from urllib.parse import unquote, urlparse
 
 from gi.repository import Gio, GLib
 
+from calendars import Calendars
+from machine import Machine
+from network import Network
+from notices import Notices
+
 PORT = 8777
 HOME = os.path.expanduser("~")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -31,6 +36,16 @@ CAMERA = "/dev/video10"
 MESSAGE_MAX = 4_000_000
 SINK, SOURCE = "@DEFAULT_AUDIO_SINK@", "@DEFAULT_AUDIO_SOURCE@"
 VOLUME_MAX = 150
+CONFIG = f"{HOME}/.config/omarchy-tablet"
+SETTINGS = f"{CONFIG}/dashboard.json"
+DECK = f"{CONFIG}/deck.toml"
+DEFAULT_DECK = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "config", "deck.toml")
+# The dashboard's own settings, changed from the tablet.
+DEFAULTS = {
+    "away": {"on": True, "lock": True, "pause": True, "minutes": 3},
+    "night": {"on": True, "from": 23, "to": 7},
+}
+IDLE_REPORT = 30
 
 APPS = {
     "browser": ["omarchy", "launch", "browser"],
@@ -56,7 +71,13 @@ COMMANDS = {
     "reboot": ["omarchy-system", "reboot"],
     "firmware": ["omarchy-system", "firmware"],
     "shutdown": ["omarchy-system", "shutdown"],
+    "shot-region": ["omarchy", "capture", "screenshot", "region"],
+    "shot-window": ["omarchy", "capture", "screenshot", "windows"],
+    "shot-full": ["omarchy", "capture", "screenshot", "fullscreen"],
+    "ocr": ["omarchy", "capture", "text"],
+    "update": ["omarchy-launch-floating-terminal-with-presentation", "omarchy-update"],
 }
+RECORD = ["omarchy", "capture", "screenrecording"]
 ICON_DIRS = [f"{HOME}/.local/share/icons", "/var/lib/flatpak/exports/share/icons", "/usr/share/icons"]
 DESKTOP_DIRS = [f"{HOME}/.local/share/applications", "/var/lib/flatpak/exports/share/applications",
                 "/usr/share/applications"]
@@ -474,9 +495,255 @@ def font(style):
         return f.read()
 
 
+def load_settings():
+    try:
+        with open(SETTINGS) as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        saved = {}
+    return {group: {key: saved.get(group, {}).get(key, value) if isinstance(saved.get(group), dict) else value
+                    for key, value in values.items()} for group, values in DEFAULTS.items()}
+
+
+settings = load_settings()
+SETTING_RULES = {
+    "away.on": bool, "away.lock": bool, "away.pause": bool, "away.minutes": (1, 30),
+    "night.on": bool, "night.from": (0, 23), "night.to": (0, 23),
+}
+
+
+def change_setting(name, value):
+    rule = SETTING_RULES.get(name)
+    if rule is bool and type(value) is not bool:
+        return False
+    if isinstance(rule, tuple) and not (type(value) is int and rule[0] <= value <= rule[1]):
+        return False
+    if not rule:
+        return False
+    group, key = name.split(".")
+    settings[group][key] = value
+    os.makedirs(CONFIG, exist_ok=True)
+    with open(f"{SETTINGS}.new", "w") as f:
+        json.dump(settings, f, indent=2)
+    os.replace(f"{SETTINGS}.new", SETTINGS)
+    return True
+
+
+def notify(title, body="", urgent=False):
+    spawn(["notify-send", "-a", "Desk", "-i", "alarm-symbolic", *(["-u", "critical"] if urgent else []), title, body])
+
+
+class Timer:
+    """A countdown, or Pomodoro rounds of 25 minutes of focus and 5 minutes of break."""
+    FOCUS, BREAK, LONG_BREAK, ROUNDS = 25, 5, 15, 4
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.kind = self.phase = None
+        self.ends = self.paused = None
+        self.total, self.round, self.alerts, self.alert = 0, 0, 0, ""
+
+    def begin(self, kind, phase, minutes):
+        self.kind, self.phase, self.total = kind, phase, minutes * 60
+        self.ends, self.paused = time.time() + self.total, None
+
+    def left(self):
+        if not self.kind:
+            return 0
+        return self.paused if self.paused is not None else max(0, self.ends - time.time())
+
+    def act(self, name, arg):
+        with self.lock:
+            if name == "timer-start" and type(arg) is int and 1 <= arg <= 600:
+                self.round = 0
+                self.begin("timer", "timer", arg)
+            elif name == "timer-pomodoro":
+                self.round = 1
+                self.begin("pomodoro", "focus", self.FOCUS)
+            elif name == "timer-pause" and self.kind and self.paused is None:
+                self.paused = self.left()
+            elif name == "timer-resume" and self.kind and self.paused is not None:
+                self.ends, self.paused = time.time() + self.paused, None
+            elif name == "timer-add" and self.kind and type(arg) is int and 1 <= arg <= 60:
+                self.total += arg * 60
+                if self.paused is not None:
+                    self.paused += arg * 60
+                else:
+                    self.ends += arg * 60
+            elif name == "timer-skip" and self.kind == "pomodoro":
+                self.finish(quiet=True)
+            elif name == "timer-stop":
+                self.kind = None
+            else:
+                return False
+            return True
+
+    def finish(self, quiet=False):
+        if self.kind == "timer":
+            self.kind, self.alert = None, "Time's up"
+            notify("Time's up", "The timer on the desk tablet has finished.", urgent=True)
+        elif self.phase == "focus":
+            long = self.round % self.ROUNDS == 0
+            self.begin("pomodoro", "break", self.LONG_BREAK if long else self.BREAK)
+            self.alert = "Take a long break" if long else "Take a break"
+            if not quiet:
+                notify(self.alert, f"Focus round {self.round} is done.")
+        else:
+            self.round += 1
+            self.begin("pomodoro", "focus", self.FOCUS)
+            self.alert = "Back to focus"
+            if not quiet:
+                notify(self.alert, f"Round {self.round} has started.")
+        if not quiet:
+            self.alerts += 1
+
+    def loop(self):
+        while True:
+            with self.lock:
+                if self.kind and self.paused is None and time.time() >= self.ends:
+                    self.finish()
+            time.sleep(0.5)
+
+    def view(self):
+        with self.lock:
+            return {"kind": self.kind, "phase": self.phase, "left": round(self.left()), "total": self.total,
+                    "paused": self.paused is not None, "round": self.round,
+                    "alerts": self.alerts, "alert": self.alert}
+
+
+timer = Timer()
+
+
+@cached(1)
+def recording():
+    return subprocess.run([*RECORD, "--status"], capture_output=True).returncode == 0
+
+
+def deck_buttons():
+    """Macro buttons from deck.toml. Each needs a label and one of run, shell, text, keys, url or workspace."""
+    path = DECK if os.path.exists(DECK) else DEFAULT_DECK
+    try:
+        with open(path, "rb") as f:
+            entries = tomllib.load(f).get("button", [])
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        return {"buttons": [], "custom": path == DECK, "error": str(e)[:200]}
+    buttons = []
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict) or not isinstance(entry.get("label"), str):
+            continue
+        kind = next((k for k in ("run", "shell", "text", "keys", "url", "workspace") if k in entry), None)
+        value = entry.get(kind)
+        valid = {
+            "run": isinstance(value, list) and value and all(isinstance(x, str) for x in value),
+            "shell": isinstance(value, str), "text": isinstance(value, str),
+            "keys": isinstance(value, str) and re.fullmatch(r"[\w]+(\+[\w]+)*", value or ""),
+            "url": isinstance(value, str) and re.match(r"https?://", value or ""),
+            "workspace": type(value) is int and 1 <= value <= 10,
+        }.get(kind)
+        if not valid:
+            continue
+        glyph = entry.get("icon", "f0e1a")
+        try:
+            glyph = int(glyph, 16) if isinstance(glyph, str) and len(glyph) > 1 else ord(glyph or "?")
+        except (TypeError, ValueError):
+            glyph = 0xF0E1A
+        buttons.append({"label": entry["label"][:30], "icon": glyph, "kind": kind, "value": value,
+                        "color": entry.get("color") if isinstance(entry.get("color"), str)
+                        and re.fullmatch(r"#[0-9a-fA-F]{6}", entry["color"]) else None})
+    return {"buttons": buttons[:40], "custom": path == DECK, "error": None}
+
+
+KEY_MODS = {"super": "logo", "win": "logo", "logo": "logo", "ctrl": "ctrl", "control": "ctrl",
+            "shift": "shift", "alt": "alt", "altgr": "altgr"}
+
+
+def press_deck(index):
+    buttons = deck_buttons()["buttons"]
+    if not 0 <= index < len(buttons):
+        return False
+    b = buttons[index]
+    kind, value = b["kind"], b["value"]
+    if kind == "run":
+        spawn(value)
+    elif kind == "shell":
+        spawn(["bash", "-c", value])
+    elif kind == "text":
+        spawn(["wtype", "--", value])
+    elif kind == "keys":
+        *mods, key = value.split("+")
+        mods = [KEY_MODS.get(m.lower()) for m in mods]
+        if None in mods:
+            return False
+        spawn(["wtype", *(a for m in mods for a in ("-M", m)), "-k", key, *(a for m in reversed(mods) for a in ("-m", m))])
+    elif kind == "url":
+        spawn(["xdg-open", value])
+    elif kind == "workspace":
+        out(["hyprctl", "dispatch", f"o.workspaces.focus({value})"])
+    return True
+
+
+notices = Notices(lambda entry, image, app: app_icon(entry, image, app))
+calendars = Calendars(os.path.join(CONFIG, "calendars.toml"))
+machine = Machine(lambda name: app_icon(name))
+network = Network()
+input_state = {"idle": None, "since": 0.0, "heard": 0.0}
+
+
+def input_idle_for():
+    """Seconds since the last keyboard or mouse input on the PC, or None without the bar widget."""
+    if time.monotonic() - input_state["heard"] > 3 * IDLE_REPORT + 60:
+        return None
+    if not input_state["idle"]:
+        return 0
+    return round(time.monotonic() - input_state["since"] + IDLE_REPORT)
+
+
+def open_notice(item):
+    """Focuses the app a notification came from, or starts it from its desktop file."""
+    names = [n.lower() for n in (item["entry"], item["app"]) if n]
+    try:
+        clients = json.loads(out(["hyprctl", "-j", "clients"]) or "[]")
+    except ValueError:
+        clients = []
+    for client in clients:
+        classes = {str(client.get("class", "")).lower(), str(client.get("initialClass", "")).lower()}
+        if any(n in c or c in n for n in names for c in classes if c):
+            address = client["address"]
+            if not out(["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{address}" }})']).strip().startswith("ok"):
+                out(["hyprctl", "dispatch", "focuswindow", f"address:{address}"])
+            return
+    if item["entry"] and any(os.path.exists(f"{d}/{item['entry']}.desktop") for d in DESKTOP_DIRS):
+        spawn(["gtk-launch", item["entry"]])
+
+
+def close_notice(item):
+    if item and item.get("id"):
+        try:
+            dbus("org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
+                 "CloseNotification", GLib.Variant("(u)", (item["id"],)))
+        except GLib.Error:
+            pass
+
+
+def pause_media():
+    names = dbus("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames")[0]
+    for name in names:
+        if not name.startswith(PLAYER_PREFIX):
+            continue
+        try:
+            props = dbus(name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
+                         "GetAll", GLib.Variant("(s)", (PLAYER,)))[0]
+            if props.get("PlaybackStatus") == "Playing" and "Pause" in media_controls(name, props).values():
+                dbus(name, "/org/mpris/MediaPlayer2", PLAYER, "Pause")
+        except GLib.Error:
+            continue
+
+
 def state():
     return {**system(), "gpu": gpu(), "audio": audio(), "night": night(), "ws": workspaces(),
-            "weather": weather_now, "media": media(), "theme": theme(), "mixer": mixer()}
+            "weather": weather_now, "media": media(), "theme": theme(), "mixer": mixer(),
+            "timer": timer.view(), "recording": recording(), "noticeKey": notices.newest(),
+            "idle": input_idle_for(), "settings": settings}
 
 
 def act(name, arg):
@@ -498,6 +765,47 @@ def act(name, arg):
         out(["pactl", "set-default-sink", arg])
     elif name == "input" and any(i["name"] == arg for i in mixer()["inputs"]):
         out(["pactl", "set-default-source", arg])
+    elif name == "record":
+        spawn([*RECORD, "--stop-recording"] if recording() else
+              [*RECORD, "--with-desktop-audio", *(["--fullscreen"] if arg == "screen" else [])])
+    elif name.startswith("timer-"):
+        return timer.act(name, arg)
+    elif name == "deck" and type(arg) is int:
+        return press_deck(arg)
+    elif name == "notice-open" and type(arg) is int:
+        item = notices.take(arg)
+        if not item:
+            return False
+        close_notice(item)
+        open_notice(item)
+    elif name == "notice-dismiss" and type(arg) is int:
+        close_notice(notices.take(arg))
+    elif name == "notices-clear":
+        for item in notices.take_all():
+            close_notice(item)
+    elif name == "calendar-refresh":
+        calendars.wake.set()
+    elif name == "end-app" and isinstance(arg, str):
+        return machine.end(arg)
+    elif name == "updates-check":
+        threading.Thread(target=machine.check_updates, daemon=True).start()
+    elif name == "speedtest":
+        network.speed_test()
+    elif name == "setting" and isinstance(arg, list) and len(arg) == 2 and isinstance(arg[0], str):
+        return change_setting(*arg)
+    elif name == "input-idle" and type(arg) is bool:
+        if arg != input_state["idle"]:
+            input_state["since"] = time.monotonic()
+        input_state.update(idle=arg, heard=time.monotonic())
+    elif name == "away":
+        # The page sees no one in front of the tablet; the PC's own input has to agree.
+        idle = input_idle_for()
+        if not settings["away"]["on"] or (idle is not None and idle < settings["away"]["minutes"] * 60):
+            return False
+        if settings["away"]["pause"]:
+            pause_media()
+        if settings["away"]["lock"]:
+            spawn(COMMANDS["lock"])
     elif name == "brightness" and type(arg) is int and 10 <= arg <= 255:
         out(["adb", "shell", f"settings put system screen_brightness_mode 0; settings put system screen_brightness {arg}"])
     elif name == "workspace" and type(arg) is int and 1 <= arg <= 10:
@@ -551,6 +859,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, body=json.dumps(mixer()).encode())
         if path == "/power":
             return self.reply(200, body=json.dumps(power()).encode())
+        if path == "/today":
+            return self.reply(200, body=json.dumps({"calendar": calendars.state, "notices": notices.list()}).encode())
+        if path == "/system":
+            return self.reply(200, body=json.dumps(machine.state()).encode())
+        if path == "/network":
+            return self.reply(200, body=json.dumps(network.state()).encode())
+        if path == "/deck":
+            deck = deck_buttons()
+            for b in deck["buttons"]:
+                b.pop("value")
+            return self.reply(200, body=json.dumps(deck).encode())
         if path == "/icon":
             icon = icon_paths.get(urlparse(self.path).query)
             if not icon:
@@ -620,4 +939,6 @@ if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     threading.Thread(target=weather_loop, daemon=True).start()
     threading.Thread(target=tablet_loop, daemon=True).start()
+    for loop in (timer.loop, notices.loop, calendars.loop, machine.updates_loop, network.traffic_loop, network.ping_loop):
+        threading.Thread(target=loop, daemon=True).start()
     server.serve_forever()

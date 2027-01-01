@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 repo=$PWD
 
-omarchy-pkg-add android-tools ffmpeg python-gobject
+omarchy-pkg-add android-tools ffmpeg python-gobject python-dateutil wtype
 
 settings=~/.config/omarchy-tablet/config
 if [[ ! -f $settings ]]; then

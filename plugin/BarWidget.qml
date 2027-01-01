@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -65,6 +66,31 @@ BarWidget {
     }
     request.open("GET", "http://127.0.0.1:8777/tablet")
     request.send()
+  }
+
+  // The dashboard's away detection needs to know whether the PC is in use. Only whether the
+  // keyboard and mouse have rested for 30 seconds goes to this PC's own dashboard.
+  function reportIdle() {
+    var request = new XMLHttpRequest()
+    request.open("POST", "http://127.0.0.1:8777/do")
+    request.setRequestHeader("X-Desk", "1")
+    request.setRequestHeader("Content-Type", "application/json")
+    request.send(JSON.stringify({ name: "input-idle", arg: inputIdle.isIdle }))
+  }
+
+  IdleMonitor {
+    id: inputIdle
+    timeout: 30
+    respectInhibitors: false
+    onIsIdleChanged: root.reportIdle()
+  }
+
+  Timer {
+    running: true
+    interval: 60000
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: root.reportIdle()
   }
 
   onMonitorOnChanged: switching = false

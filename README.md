@@ -7,8 +7,15 @@ companion for your PC.
 
 - **Extra monitor:** a real Hyprland screen you can drag windows onto, with touch.
 - **Dashboard:** clock, calendar, weather, PC stats, media, volume, workspaces and app
-  buttons, in the colors of the current Omarchy theme. Two more pages: a mixer with a fader for
-  each app playing sound, and a power page to lock, suspend, reboot or shut down the PC.
+  buttons, in the colors of the current Omarchy theme. More pages:
+  - **Today:** your calendars' agenda, a timer and Pomodoro, and the PC's notifications.
+  - **Audio:** a mixer with a fader for each app playing sound.
+  - **Deck:** screenshot and recording buttons, and your own macro buttons.
+  - **System:** the busiest apps with a button to end one, disks, and Omarchy updates.
+  - **Network:** live traffic, latency, connection details and a speed test.
+  - **Power:** lock, suspend, reboot or shut down the PC, and the away and night settings.
+- **Away lock:** lock the PC and pause media when you leave the desk.
+- **Night clock:** a dim clock in place of the dashboard at night.
 - **Webcam:** the tablet's front or back camera, as a normal webcam on the PC.
 - **Power button:** turn the PC on from the tablet when it is off.
 - **Bar widget:** switch between monitor and dashboard, and see the battery and webcam.
@@ -33,7 +40,7 @@ and an NVIDIA graphics card. Other setups should work, but expect to adjust the 
 
 | Needed for | On the PC | On the tablet |
 |---|---|---|
-| Everything | Omarchy with its Quickshell bar, `android-tools`, `python-gobject` | USB debugging, a USB cable |
+| Everything | Omarchy with its Quickshell bar, `android-tools`, `python-gobject`, `python-dateutil`, `wtype` | USB debugging, a USB cable |
 | Dashboard | | Chrome |
 | Monitor | [Sunshine](https://github.com/LizardByte/Sunshine) | [Moonlight](https://github.com/moonlight-stream/moonlight-android), the same network as the PC |
 | Webcam | `ffmpeg`, `v4l2loopback` | Chrome with camera access |
@@ -114,6 +121,41 @@ USB power meanwhile, so a full battery only comes down to 80% when it runs unplu
 Run it again with other numbers to change them. It works on tablets whose charger exposes
 `battery_charging_enabled` or `charging_enabled`, as Qualcomm ones do.
 
+### Add your calendars (optional)
+
+The Today page and the calendar on the home page show events from any calendar that gives an
+iCal (`.ics`) link. List them in `~/.config/omarchy-tablet/calendars.toml`:
+
+```toml
+[[calendar]]
+name = "Personal"
+url = "https://calendar.google.com/calendar/ical/.../basic.ics"
+color = "#7aa2f7"
+
+[[calendar]]
+name = "Family"
+url = "webcal://p123-caldav.icloud.com/published/2/..."
+color = "#9ece6a"
+```
+
+| Provider | Where to find the link |
+|---|---|
+| Google | Calendar settings, the calendar, **Integrate calendar**, **Secret address in iCal format** |
+| iCloud | The Calendar app or icloud.com, share the calendar, turn on **Public Calendar**, copy the link |
+| Outlook | Outlook on the web, Settings, Calendar, **Shared calendars**, **Publish a calendar**, the ICS link |
+| Fastmail, Proton and others | The calendar's share or export settings, a read-only iCal link |
+
+The dashboard reads the links every 15 minutes, or when you tap **Refresh**. The links are read
+only, but anyone who has one can see that calendar, so keep the file private.
+
+### Make your own buttons (optional)
+
+The Deck page has buttons for screenshots, recording and text from the screen, and a grid of
+macro buttons. Copy [`config/deck.toml`](config/deck.toml) to `~/.config/omarchy-tablet/deck.toml`
+and change it. Each button can run a program, run a line in bash, type text, press a shortcut,
+open a link or switch workspace; the file explains each one. The page picks up changes when you
+open it.
+
 ## Use
 
 Click the tablet icon in the bar for the card, or right-click it to switch modes at once. The bar
@@ -130,12 +172,30 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
   webcam need the cable.
 - Leaving monitor mode moves the tablet's windows to the screen closest to it.
 - Move between the dashboard's pages with the rail on the left, or swipe sideways.
+- The **Today** page lists today's and the coming days' events, runs a timer or a Pomodoro (25
+  minutes of focus, 5 of break, a long break every fourth round), and shows the PC's notifications.
+  Tap one to go to its app, or the cross to dismiss it on the PC too. A dot on **Today** marks new
+  ones, and a finished timer shows a message with a chime and sends a notification.
+- The **Deck** page has screenshot (region, window, screen), recording and text-from-screen buttons,
+  and your macro buttons. **REC** shows on the rail while the screen is recording.
+- The **System** page lists the apps using the most processor or memory. Hold **End** for a second
+  to close one. It also shows the disks and whether an Omarchy update is waiting; **Update** opens
+  it in a terminal.
+- The **Network** page shows traffic, latency to the router and the internet, the connection and a
+  speed test against Cloudflare.
 - The **Audio** page shows the active output and microphone, lets you switch devices, and sets
   output, mic and app levels up to 150%. Swipe across the fader cards to scroll when they don't fit;
   drag the slider itself up or down to change its level.
 - The **Power** page has the actions of Omarchy's system menu. Lock and Screensaver go on a tap;
   Suspend, Log out, Reboot and Shut down need a press held for a second, so a brush can't trigger
   them.
+- **When I leave the desk**, on the Power page: the front camera watches for movement. Once no one
+  has moved in front of it and the PC's keyboard and mouse have been idle for the chosen minutes,
+  the dashboard pauses media and locks the PC. It needs the bar widget running to know the PC is
+  idle. The camera sees movement, not faces, so sitting very still for the whole time counts as
+  away.
+- **Night clock**, on the Power page: between 23:00 and 07:00, two minutes without a touch turn
+  the dashboard into a dim clock. A tap brings it back.
 - While the PC is off, the dashboard shows a button to turn it on.
 - While the PC is on, the dashboard keeps the tablet's screen on. Once the PC is off, the screen
   turns off after the tablet's usual timeout.
@@ -152,6 +212,11 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 |---|---|
 | `dashboard/index.html` | How the dashboard looks and behaves |
 | `dashboard/server.py` | PC stats, and the commands behind the buttons (`APPS`, `COMMANDS`) |
+| `dashboard/calendars.py` | Reads the calendars in `calendars.toml` |
+| `dashboard/notices.py` | Keeps the PC's recent notifications |
+| `dashboard/machine.py` | Apps, disks and updates for the System page |
+| `dashboard/network.py` | Traffic, latency and the speed test for the Network page |
+| `config/deck.toml` | The Deck page's buttons, until you copy it to `~/.config/omarchy-tablet` |
 | `dashboard/sw.js` | Keeps a copy of the dashboard on the tablet for when the PC is off |
 | `helper/main.go` | The tablet's helper that turns the PC on |
 | `tablet/charge-limit.sh` | The rooted tablet's boot script that stops charging at the limit |
@@ -173,7 +238,7 @@ omarchy plugin enable io.github.ramous19.tablet
 |---|---|
 | `index.html` | `tablet-monitor dashboard` |
 | `helper/main.go` | `install.sh --wake` |
-| `server.py` | `systemctl --user restart desk-dashboard` |
+| `server.py` or another `.py` file | `systemctl --user restart desk-dashboard` |
 | anything in `plugin/` | `omarchy restart shell` |
 
 ## Remove
@@ -205,9 +270,15 @@ until you delete those folders.
 - Buttons can only run the commands listed in `server.py`.
 - The helper on the tablet accepts requests from the dashboard only. It can check whether the PC is
   on and send the signal that turns it on, nothing else.
-- The bar widget asks the dashboard for its status only while its card is open.
-- The light check reads the camera's picture on the tablet and sends only a brightness level to the
-  PC, never a picture.
+- The bar widget asks the dashboard for its status only while its card is open. To tell the
+  dashboard whether the PC is in use, it reports how long the keyboard and mouse have been idle,
+  never what was typed.
+- The light check and the away check read the camera's picture on the tablet and send only a
+  brightness level, or "away", to the PC, never a picture.
+- The Network page contacts Cloudflare for your public address, once every 10 minutes while the
+  page is open, and for the speed test only when you start it. The calendars are read from their
+  own links.
+- The dashboard keeps your last 40 notifications in memory to show them, and nowhere else.
 - Your tablet's serial number, passwords and pairing keys stay in `~/.config/omarchy-tablet`
   and `~/.config/sunshine-tablet`, outside this repo.
 

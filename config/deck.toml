@@ -1,0 +1,61 @@
+# Buttons for the dashboard's Deck page.
+# Copy this file to ~/.config/omarchy-tablet/deck.toml and change it; the page picks up changes
+# when you open it. Each button needs a label, an icon and one action:
+#   run = ["command", "arg"]       runs a program
+#   shell = "command | other"      runs a line in bash
+#   text = "Hello"                 types text into the focused window
+#   keys = "super+w"               presses a shortcut (super, ctrl, shift, alt and a key name)
+#   url = "https://..."            opens a link in the browser
+#   workspace = 3                  switches to a workspace
+# icon is a Nerd Font code point (https://www.nerdfonts.com/cheat-sheet), color is optional.
+
+[[button]]
+label = "Color picker"
+icon = "f03d8"
+run = ["hyprpicker", "-a"]
+
+[[button]]
+label = "Emoji"
+icon = "f0c68"
+run = ["omarchy", "menu", "emoji"]
+
+[[button]]
+label = "Clipboard"
+icon = "f014d"
+run = ["omarchy", "menu", "clipboard"]
+
+[[button]]
+label = "Keybindings"
+icon = "f030c"
+run = ["omarchy", "menu", "keybindings"]
+
+[[button]]
+label = "Close window"
+icon = "f0156"
+keys = "super+w"
+color = "#f7768e"
+
+[[button]]
+label = "Gaps"
+icon = "f05af"
+run = ["omarchy", "hyprland", "window", "gaps", "toggle"]
+
+[[button]]
+label = "Stay awake"
+icon = "f0176"
+run = ["omarchy", "toggle", "idle"]
+
+[[button]]
+label = "Shrug"
+icon = "f09a8"
+text = "¯\\_(ツ)_/¯"
+
+[[button]]
+label = "Downloads"
+icon = "f01da"
+shell = "xdg-open ~/Downloads"
+
+[[button]]
+label = "Omarchy manual"
+icon = "f059f"
+url = "https://learn.omacom.io/2/the-omarchy-manual"

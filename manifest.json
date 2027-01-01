@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.ramous19.tablet",
   "name": "Desk Tablet",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "ramous19",
   "license": "MIT",
   "description": "Use an old Android tablet as an extra monitor, a touch dashboard and a webcam.",

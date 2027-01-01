@@ -209,23 +209,190 @@ button:active { transform: scale(.95); background: var(--selection); }
 #shutdown { grid-column: span 2; }
 #power.no-firmware #firmware { display: none; }
 #power.no-firmware #reboot { grid-column: span 2; }
+
+/* Shared by the new pages */
+#rail button { height: 104px; }
+#rail button .dot { position: absolute; top: 14px; right: 22px; width: 14px; height: 14px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 3px var(--lighter_background); display: none; }
+#rail button.unread .dot { display: block; }
+#rail-status { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#rail-status button { height: auto; width: 100%; padding: 8px 4px; font-size: 18px; font-weight: bold; }
+#rail-timer { color: var(--accent); }
+#rail-timer.paused { color: var(--dark_foreground); }
+#rail-rec { color: var(--red); animation: pulse 1.4s infinite; }
+#rail-status [hidden] { display: none; }
+@keyframes pulse { 50% { opacity: .35; } }
+.vscroll { overflow-y: auto; overflow-x: hidden; }
+.vscroll::-webkit-scrollbar { width: 8px; }
+.vscroll::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 4px; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.head .small { height: 44px; padding: 0 16px; font-size: 15px; background: var(--selection); }
+.empty-note { color: var(--dark_foreground); font-size: 17px; line-height: 1.6; }
+.empty-note code { color: var(--foreground); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { height: 48px; padding: 0 16px; font-size: 16px; background: var(--selection); color: var(--foreground); }
+.chips button.on { background: var(--accent); color: var(--background); }
+.hold-fill { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--red); opacity: .3; transform: scaleX(0); transform-origin: left; transition: transform .12s ease-out; }
+.holding .hold-fill { transform: scaleX(1); transition: transform 1.2s linear; }
+
+/* Home: calendar events */
+#next-event { margin-top: 10px; font-size: 17px; color: var(--foreground); min-height: 1.3em; }
+#next-event b { font-weight: normal; color: var(--accent); }
+#calendar div { position: relative; }
+#calendar div i { position: absolute; left: 50%; bottom: 0; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; }
+#calendar .today i { background: var(--background) !important; }
+
+/* Today */
+#today { display: grid; gap: 14px; grid-template-columns: 1.15fr .9fr 1.1fr; }
+#today > .card { display: flex; flex-direction: column; gap: 14px; }
+#agenda-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+#agenda-list h3 { margin-top: 12px; font-size: 15px; font-weight: normal; color: var(--accent); letter-spacing: .04em; }
+#agenda-list h3:first-child { margin-top: 0; }
+.event { display: flex; gap: 14px; padding: 10px 12px; border-radius: 10px; background: var(--background); }
+.event i { flex: none; width: 5px; border-radius: 3px; }
+.event .when { flex: none; width: 5.5em; color: var(--dark_foreground); font-size: 15px; line-height: 1.4; }
+.event .what { min-width: 0; font-size: 17px; line-height: 1.4; color: var(--bright_foreground); }
+.event .where { color: var(--dark_foreground); font-size: 14px; }
+.event.past { opacity: .45; }
+.event.now { box-shadow: inset 0 0 0 2px var(--accent); }
+#calendar-errors { color: var(--red); font-size: 14px; line-height: 1.5; }
+
+#timer { align-items: center; }
+#timer .head { width: 100%; }
+#timer-ring { position: relative; width: 100%; max-width: 330px; flex: none; }
+#timer-ring svg { display: block; width: 100%; transform: rotate(-90deg); }
+#timer-ring circle { fill: none; stroke-width: 7; stroke: var(--selection); }
+#timer-ring .fill { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray 1s linear; }
+#timer.break #timer-ring .fill { stroke: var(--green); }
+#timer-ring .middle { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+#timer-left { font-size: 64px; font-weight: bold; color: var(--bright_foreground); letter-spacing: -.03em; }
+#timer-phase { font-size: 18px; color: var(--accent); }
+#timer.break #timer-phase { color: var(--green); }
+#timer-rounds { display: flex; gap: 8px; min-height: 10px; }
+#timer-rounds i { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+#timer-rounds i.on { background: var(--accent); }
+#timer-presets, #timer-controls { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+#timer-presets button, #timer-controls button { height: 66px; font-size: 20px; background: var(--selection); }
+#timer-presets .wide { grid-column: 1 / -1; background: var(--accent); color: var(--background); font-weight: bold; }
+#timer-controls .primary { background: var(--accent); color: var(--background); font-weight: bold; }
+#timer.idle #timer-controls, #timer:not(.idle) #timer-presets { display: none; }
+
+#notices-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.notice { display: flex; gap: 14px; align-items: flex-start; padding: 14px; border-radius: 12px; background: var(--background); text-align: left; position: relative; }
+.notice .face { width: 40px; height: 40px; font-size: 30px; }
+.notice .text { flex: 1; min-width: 0; }
+.notice .app { font-size: 13px; color: var(--dark_foreground); }
+.notice .title { margin-top: 3px; font-size: 17px; font-weight: bold; color: var(--bright_foreground); }
+.notice .body { margin-top: 4px; font-size: 15px; line-height: 1.4; max-height: 2.8em; overflow: hidden; }
+.notice .close { flex: none; width: 48px; height: 48px; font-size: 22px; background: var(--selection); }
+.notice.urgent { box-shadow: inset 4px 0 0 var(--red); }
+
+/* Deck */
+#deck { display: flex; flex-direction: column; gap: 14px; }
+#capture { flex: none; }
+#capture button { height: 118px; }
+#capture .rec b { color: var(--red); }
+#capture.recording .rec { background: var(--red); color: var(--background); }
+#capture.recording .rec b { color: var(--background); }
+#deck-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-rows: 150px; gap: 14px; align-content: start; }
+#deck-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-size: 17px; padding: 0 10px; }
+#deck-grid button b { font-weight: normal; font-size: 48px; line-height: 1; color: var(--accent); }
+#deck-note { flex: none; font-size: 15px; color: var(--dark_foreground); }
+
+/* System */
+#system { display: grid; gap: 14px; grid-template-columns: 1.6fr 1fr; grid-template-rows: auto auto 1fr; }
+#procs { grid-row: 1 / -1; display: flex; flex-direction: column; gap: 12px; }
+#proc-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.proc { display: grid; grid-template-columns: 44px 1fr 6.5em 6.5em 104px; align-items: center; gap: 14px; padding: 8px 10px; border-radius: 10px; background: var(--background); font-size: 18px; }
+.proc .face { width: 36px; height: 36px; font-size: 26px; }
+.proc .name { min-width: 0; color: var(--bright_foreground); }
+.proc .name small { color: var(--dark_foreground); margin-left: 6px; }
+.proc .num { text-align: right; }
+.proc .num.hot { color: var(--yellow); }
+.proc .end { height: 50px; font-size: 15px; background: var(--selection); position: relative; overflow: hidden; }
+.proc .end small { position: relative; font-size: 15px; }
+.proc .end.done { background: var(--red); color: var(--background); }
+.proc-head { display: grid; grid-template-columns: 44px 1fr 6.5em 6.5em 104px; gap: 14px; padding: 0 10px; }
+.proc-head span { text-align: right; }
+#about dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; margin-top: 14px; font-size: 18px; }
+#about dt { color: var(--dark_foreground); }
+#about dd { margin: 0; color: var(--bright_foreground); text-align: right; }
+#disks { display: flex; flex-direction: column; gap: 16px; }
+#disk-list { display: flex; flex-direction: column; gap: 16px; }
+#updates { display: flex; flex-direction: column; gap: 14px; }
+#updates-status { font-size: 24px; font-weight: bold; color: var(--bright_foreground); }
+#updates-status.available { color: var(--yellow); }
+#updates-list { font-size: 14px; color: var(--dark_foreground); line-height: 1.5; max-height: 4.5em; overflow: hidden; }
+#updates .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; }
+#updates .buttons button { height: 60px; font-size: 17px; background: var(--selection); }
+#updates .buttons .go { background: var(--accent); color: var(--background); font-weight: bold; }
+
+/* Network */
+#network { display: grid; gap: 14px; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1.25fr 1fr; }
+#traffic { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
+#traffic .now { display: flex; gap: 40px; font-size: 30px; font-weight: bold; color: var(--bright_foreground); }
+#traffic .now b { font-weight: normal; }
+#traffic .now .down b { color: var(--green); }
+#traffic .now .up b { color: var(--magenta); }
+#traffic canvas, #latency canvas { flex: 1; min-height: 0; width: 100%; }
+#latency { display: flex; flex-direction: column; gap: 12px; }
+#latency .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+#latency .value { font-size: 34px; font-weight: bold; color: var(--bright_foreground); margin-top: 4px; }
+#latency .value small { font-size: 17px; color: var(--dark_foreground); margin-left: 4px; }
+#addresses dl { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px; margin-top: 14px; font-size: 18px; }
+#addresses dt { color: var(--dark_foreground); }
+#addresses dd { margin: 0; color: var(--bright_foreground); text-align: right; }
+#speed { display: flex; flex-direction: column; gap: 12px; }
+#speed .results { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+#speed .results div { font-size: 14px; color: var(--dark_foreground); }
+#speed .results b { display: block; margin-top: 4px; font-size: 30px; color: var(--bright_foreground); }
+#speed .results b small { font-size: 14px; font-weight: normal; color: var(--dark_foreground); margin-left: 3px; }
+#speed-go { margin-top: auto; height: 76px; font-size: 22px; font-weight: bold; background: var(--accent); color: var(--background); }
+#speed-go:disabled { background: var(--selection); color: var(--foreground); }
+#speed-note { min-height: 1.3em; font-size: 14px; color: var(--dark_foreground); }
+
+/* Power: automation */
+#power-info { gap: 30px; }
+#power-info > div { min-width: 0; }
+#power-info .auto { display: flex; flex-direction: column; gap: 10px; }
+#away-status { font-size: 14px; color: var(--dark_foreground); }
+
+/* Overlays */
+#alert, #nightclock { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+#alert { z-index: 20; gap: 30px; background: rgba(0, 0, 0, .82); }
+#alert.on { display: flex; }
+#alert b { font-size: 140px; font-weight: normal; color: var(--accent); animation: pulse 1.2s infinite; }
+#alert h1 { font-size: 64px; color: var(--bright_foreground); }
+#alert p { font-size: 22px; color: var(--dark_foreground); }
+#nightclock { z-index: 10; gap: 18px; background: #000; color: var(--dark_foreground); }
+body.night #nightclock { display: flex; }
+#night-time { font-size: 220px; font-weight: bold; letter-spacing: -.05em; line-height: 1; opacity: .75; }
+#night-date { font-size: 30px; opacity: .6; }
+#night-next { font-size: 24px; opacity: .5; min-height: 1.3em; }
 </style>
 </head>
 <body>
 <nav id="rail">
-  <button data-go="0" class="on"><b>&#xF02DC;</b>Home</button>
-  <button data-go="1"><b>&#xF066A;</b>Audio</button>
-  <button data-go="2"><b>&#xF0425;</b>Power</button>
+  <button data-go="home" class="on"><b>&#xF02DC;</b>Home</button>
+  <button data-go="today" id="go-today"><b>&#xF00F6;</b>Today<i class="dot"></i></button>
+  <button data-go="audio"><b>&#xF066A;</b>Audio</button>
+  <button data-go="deck"><b>&#xF003B;</b>Deck</button>
+  <button data-go="system"><b>&#xF035B;</b>System</button>
+  <button data-go="network"><b>&#xF0317;</b>Network</button>
+  <button data-go="power"><b>&#xF0425;</b>Power</button>
   <div class="space"></div>
+  <div id="rail-status">
+    <button id="rail-rec" data-go="deck" hidden>&#x25CF; REC</button>
+    <button id="rail-timer" data-go="today" hidden></button>
+  </div>
   <div id="rail-time"></div>
-  <div id="rail-dots"><i class="on"></i><i></i><i></i></div>
+  <div id="rail-dots"></div>
 </nav>
 
 <main id="pages"><div id="strip">
 
 <div class="page" id="home">
   <section class="card" id="now">
-    <div><div id="time"></div><div id="date"></div></div>
+    <div><div id="time"></div><div id="date"></div><div id="next-event"></div></div>
     <div id="calendar"></div>
     <div id="weather"></div>
     <div id="preview"><video muted playsinline></video><span class="live-tag">Webcam on</span><button id="flip">Flip camera</button></div>
@@ -251,7 +418,7 @@ button:active { transform: scale(.95); background: var(--selection); }
       <div class="head"><span class="label">Sound</span><span id="sound-output" class="ellipsis"></span></div>
       <div id="volume"><button data-do="mute" id="mute"></button><div id="slider"><i></i></div><output></output></div>
       <div id="playing"></div>
-      <button id="open-mixer" data-go="1"><b>&#xF066A;</b>Mixer</button>
+      <button id="open-mixer" data-go="audio"><b>&#xF066A;</b>Mixer</button>
     </section>
   </div>
 
@@ -281,16 +448,121 @@ button:active { transform: scale(.95); background: var(--selection); }
   </nav>
 </div>
 
+<div class="page" id="today">
+  <section class="card" id="agenda">
+    <div class="head"><span class="label">Agenda</span><button class="small" data-do="calendar-refresh">Refresh</button></div>
+    <div id="agenda-list" class="vscroll"></div>
+    <div id="calendar-errors"></div>
+  </section>
+  <section class="card idle" id="timer">
+    <div class="head"><span class="label">Timer</span></div>
+    <div id="timer-ring">
+      <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/><circle class="fill" cx="50" cy="50" r="46"/></svg>
+      <div class="middle"><div id="timer-left">0:00</div><div id="timer-phase">Pick a length</div><div id="timer-rounds"></div></div>
+    </div>
+    <div id="timer-presets">
+      <button data-do="timer-start" data-arg="1">1 min</button>
+      <button data-do="timer-start" data-arg="5">5 min</button>
+      <button data-do="timer-start" data-arg="10">10 min</button>
+      <button data-do="timer-start" data-arg="15">15 min</button>
+      <button data-do="timer-start" data-arg="30">30 min</button>
+      <button data-do="timer-start" data-arg="60">1 hour</button>
+      <button class="wide" data-do="timer-pomodoro">Pomodoro &middot; 25 + 5</button>
+    </div>
+    <div id="timer-controls">
+      <button class="primary" id="timer-toggle"></button>
+      <button data-do="timer-add" data-arg="1">+1 min</button>
+      <button data-do="timer-add" data-arg="5">+5 min</button>
+      <button data-do="timer-skip" id="timer-skip">Skip</button>
+      <button data-do="timer-stop">Stop</button>
+    </div>
+  </section>
+  <section class="card" id="notices">
+    <div class="head"><span class="label">Notifications</span><button class="small" data-do="notices-clear">Clear all</button></div>
+    <div id="notices-list" class="vscroll"></div>
+  </section>
+</div>
+
 <div class="page" id="audio">
   <div id="outputs"></div>
   <label id="input-picker" hidden><span class="label">Microphone</span><select id="input-device"></select></label>
   <div id="faders"><div class="sep"></div><div class="card fader empty"><div><b>&#xF0387;</b>No apps are playing sound</div></div></div>
 </div>
 
+<div class="page" id="deck">
+  <nav class="row" id="capture">
+    <button data-do="shot-region"><b>&#xF019F;</b>Region shot</button>
+    <button data-do="shot-window"><b>&#xF05AF;</b>Window shot</button>
+    <button data-do="shot-full"><b>&#xF0E51;</b>Screen shot</button>
+    <button data-do="ocr"><b>&#xF113A;</b>Copy text</button>
+    <button class="rec" data-do="record" data-arg="screen"><b>&#xF044A;</b><span>Record screen</span></button>
+    <button class="rec" data-do="record" data-arg="region"><b>&#xF0489;</b><span>Record region</span></button>
+  </nav>
+  <div id="deck-grid" class="vscroll"></div>
+  <div id="deck-note"></div>
+</div>
+
+<div class="page" id="system">
+  <section class="card" id="procs">
+    <div class="head"><span class="label">Busiest apps</span><div class="chips" id="proc-sort"><button data-sort="cpu" class="on">CPU</button><button data-sort="mem">Memory</button></div></div>
+    <div class="proc-head label"><i></i><i></i><span>CPU</span><span>Memory</span><i></i></div>
+    <div id="proc-list" class="vscroll"></div>
+  </section>
+  <section class="card" id="about"><span class="label">This PC</span><dl></dl></section>
+  <section class="card" id="disks"><span class="label">Disks</span><div id="disk-list"></div></section>
+  <section class="card" id="updates">
+    <span class="label">Updates</span>
+    <div id="updates-status">Checking&hellip;</div>
+    <div id="updates-list"></div>
+    <div class="buttons"><button data-do="updates-check">Check now</button><button class="go" data-do="update">Update</button></div>
+  </section>
+</div>
+
+<div class="page" id="network">
+  <section class="card" id="traffic">
+    <div class="head"><span class="label">Traffic, last 2 minutes</span><div class="now"><span class="down"><b>&darr;</b> <span></span></span><span class="up"><b>&uarr;</b> <span></span></span></div></div>
+    <canvas></canvas>
+  </section>
+  <section class="card" id="latency">
+    <div class="pair">
+      <div><span class="label">Router</span><div class="value" id="ping-router"></div></div>
+      <div><span class="label">Internet</span><div class="value" id="ping-internet"></div></div>
+    </div>
+    <canvas></canvas>
+  </section>
+  <section class="card" id="addresses"><span class="label">Connection</span><dl></dl></section>
+  <section class="card" id="speed">
+    <span class="label">Speed test</span>
+    <div class="results">
+      <div>Download<b id="speed-down">&ndash;</b></div>
+      <div>Upload<b id="speed-up">&ndash;</b></div>
+      <div>Latency<b id="speed-latency">&ndash;</b></div>
+    </div>
+    <div id="speed-note">Measures against Cloudflare. Uses about 100 MB.</div>
+    <button id="speed-go" data-do="speedtest">Start</button>
+  </section>
+</div>
+
 <div class="page" id="power">
   <section class="card" id="power-info">
     <div><div class="label">Uptime</div><div id="uptime"></div></div>
-    <div class="hint"><b>&#xF0D77;</b>Hold a button to confirm</div>
+    <div class="auto">
+      <div class="label">When I leave the desk</div>
+      <div class="chips" id="away-chips">
+        <button data-setting="away.on">On</button>
+        <button data-setting="away.lock">Lock</button>
+        <button data-setting="away.pause">Pause media</button>
+        <button data-setting="away.minutes" data-value="1">1 min</button>
+        <button data-setting="away.minutes" data-value="3">3 min</button>
+        <button data-setting="away.minutes" data-value="10">10 min</button>
+      </div>
+      <div id="away-status"></div>
+    </div>
+    <div class="auto">
+      <div class="label">Night clock</div>
+      <div class="chips"><button data-setting="night.on">On</button></div>
+      <div id="night-status" class="label"></div>
+    </div>
   </section>
   <button class="card tile" data-do="lock"><b>&#xF033E;</b>Lock<small>Tap</small></button>
   <button class="card tile" data-do="screensaver"><b>&#xF1104;</b>Screensaver<small>Tap</small></button>
@@ -302,6 +574,9 @@ button:active { transform: scale(.95); background: var(--selection); }
 </div>
 
 </div></main>
+
+<div id="nightclock"><div id="night-time"></div><div id="night-date"></div><div id="night-next"></div></div>
+<div id="alert"><b>&#xF051B;</b><h1></h1><p>Tap to close</p></div>
 
 <div id="offline">
   <h1></h1>
@@ -337,7 +612,8 @@ function calendar() {
 setInterval(() => { tick(); calendar(); }, 1000); tick(); calendar();
 
 // Overflowing fader cards scroll; other sideways swipes switch pages.
-const PAGES = ["home", "audio", "power"];
+const PAGES = ["home", "today", "audio", "deck", "system", "network", "power"];
+$("#rail-dots").innerHTML = PAGES.map((_, i) => `<i${i ? "" : ' class="on"'}></i>`).join("");
 const strip = $("#strip"), pages = $("#pages");
 let page = 0;
 
@@ -349,32 +625,45 @@ function go(n) {
   page = Math.max(0, Math.min(PAGES.length - 1, n));
   strip.classList.remove("dragging");
   place();
-  document.querySelectorAll("#rail [data-go]").forEach(b => b.classList.toggle("on", Number(b.dataset.go) === page));
+  document.querySelectorAll("#rail > [data-go]").forEach(b => b.classList.toggle("on", b.dataset.go === PAGES[page]));
   document.querySelectorAll("#rail-dots i").forEach((d, i) => d.classList.toggle("on", i === page));
   cancelHold();
-  if (PAGES[page] === "audio") refreshMixer();
-  if (PAGES[page] === "power") refreshPower();
+  const opened = PAGE_REFRESH[PAGES[page]];
+  if (opened) opened();
 }
 window.addEventListener("resize", () => place());
 
+// Lists that run past their card scroll up and down with a drag.
 let swipe = null, swallowClick = 0;
 pages.addEventListener("pointerdown", e => {
   if (!e.isPrimary || e.button !== 0 || e.target.closest(".track, #input-picker, #slider")) return;
   const row = e.target.closest("#faders");
   const scroll = row && row.scrollWidth > row.clientWidth ? row : null;
+  const column = e.target.closest(".vscroll");
+  const list = column && column.scrollHeight > column.clientHeight ? column : null;
   // Leave mouse interaction with the native scrollbar alone.
-  if (scroll && e.pointerType === "mouse") return;
+  if ((scroll || list) && e.pointerType === "mouse") return;
   swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, at: Date.now(), moving: false,
-    scroll, left: scroll ? scroll.scrollLeft : 0 };
+    scroll, left: scroll ? scroll.scrollLeft : 0, list, top: list ? list.scrollTop : 0, vertical: false };
 });
 document.addEventListener("pointermove", e => {
+  if (holding && !holding.el.contains(document.elementFromPoint(e.clientX, e.clientY))) cancelHold(true);
   if (!swipe || e.pointerId !== swipe.id) return;
   const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
   if (!swipe.moving) {
-    if (Math.abs(dx) < 24 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
-    swipe.moving = true;
-    cancelHold();
-    if (!swipe.scroll) strip.classList.add("dragging");
+    if (swipe.list && Math.abs(dy) >= 14 && Math.abs(dy) > Math.abs(dx)) {
+      swipe.moving = swipe.vertical = true;
+      cancelHold();
+    } else {
+      if (Math.abs(dx) < 24 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+      swipe.moving = true;
+      cancelHold();
+      if (!swipe.scroll) strip.classList.add("dragging");
+    }
+  }
+  if (swipe.vertical) {
+    swipe.list.scrollTop = swipe.top - dy;
+    return;
   }
   if (swipe.scroll) {
     swipe.scroll.scrollLeft = swipe.left - dx;
@@ -389,7 +678,7 @@ function endSwipe(e) {
   swipe = null;
   if (!s.moving) return;
   swallowClick = Date.now();
-  if (s.scroll) return;
+  if (s.scroll || s.vertical) return;
   if (e.type === "pointercancel") return go(page);
   const dx = e.clientX - s.x, fast = Math.abs(dx) / (Date.now() - s.at) > 0.6;
   go(Math.abs(dx) > pages.clientWidth * 0.18 || fast ? page - Math.sign(dx) : page);
@@ -622,39 +911,42 @@ async function refreshMixer() {
 setInterval(refreshMixer, 1000);
 
 // Power page: lock and screensaver go on a tap, everything else needs a held press.
+// The System page's End buttons work the same way.
 const HOLD = 1200;
 let holding = null, leaving = null;
 
-function cancelHold() {
+function cancelHold(slipped) {
   if (!holding) return;
+  const { el, note } = holding;
   clearTimeout(holding.timer);
-  holding.el.classList.remove("holding");
+  el.classList.remove("holding");
   holding = null;
+  if (slipped && note) {
+    setText(note, "Keep holding");
+    setTimeout(() => { if (!el.classList.contains("done")) setText(note, el.dataset.note || "Hold"); }, 1500);
+  }
 }
 
-for (const el of document.querySelectorAll("[data-hold]")) {
+document.addEventListener("pointerdown", e => {
+  const el = e.target.closest("[data-hold]");
+  if (!el || el.disabled) return;
+  cancelHold();
   const note = el.querySelector("small");
-  el.addEventListener("pointerdown", () => {
-    cancelHold();
-    el.classList.add("holding");
-    holding = { el, timer: setTimeout(async () => {
-      holding = null;
-      el.classList.remove("holding");
-      el.classList.add("done");
-      if (navigator.vibrate) navigator.vibrate(40);
-      setText(note, "Done");
-      leaving = { name: el.dataset.hold, at: Date.now() };
-      await send(el.dataset.hold);
-      setTimeout(() => { el.classList.remove("done"); setText(note, "Hold"); }, 3000);
-    }, HOLD) };
-  });
-  for (const type of ["pointerup", "pointerleave", "pointercancel"]) el.addEventListener(type, () => {
-    if (!holding || holding.el !== el) return;
-    cancelHold();
-    setText(note, "Keep holding");
-    setTimeout(() => { if (!el.classList.contains("done")) setText(note, "Hold"); }, 1500);
-  });
-}
+  el.classList.add("holding");
+  holding = { el, note, timer: setTimeout(async () => {
+    holding = null;
+    el.classList.remove("holding");
+    el.classList.add("done");
+    if (navigator.vibrate) navigator.vibrate(40);
+    if (note) setText(note, "Done");
+    const arg = el.dataset.arg;
+    if (!arg) leaving = { name: el.dataset.hold, at: Date.now() };
+    await send(el.dataset.hold, arg);
+    setTimeout(() => { el.classList.remove("done"); if (note) setText(note, el.dataset.note || "Hold"); }, 3000);
+    if (arg) setTimeout(refreshSystem, 400);
+  }, HOLD) };
+});
+for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, () => cancelHold(true));
 
 async function refreshPower() {
   try {
@@ -666,6 +958,467 @@ async function refreshPower() {
   } catch (e) {}
 }
 setInterval(() => { if (PAGES[page] === "power" && !document.hidden) refreshPower(); }, 30000);
+
+// ---- Calendar events, on Home and the Today page ----
+let events = [], calendarInfo = { configured: false, calendars: [] };
+const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+const clock = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+function eventDays() {
+  const days = new Map();
+  for (const e of events) {
+    const last = new Date(e.endTs * 1000 - (e.allDay ? 1000 : 0));
+    for (let d = startOfDay(new Date(e.startTs * 1000)); d <= last; d.setDate(d.getDate() + 1))
+      if (!days.has(dayKey(d))) days.set(dayKey(d), e.color);
+  }
+  return days;
+}
+
+function nextEvent() {
+  const now = Date.now() / 1000;
+  return events.find(e => !e.allDay && e.endTs > now) || null;
+}
+
+function describeNext(e) {
+  if (!e) return "";
+  const start = new Date(e.startTs * 1000), now = new Date();
+  if (e.startTs * 1000 <= now) return `Now: ${e.title}`;
+  const minutes = Math.round((start - now) / 60000);
+  const day = startOfDay(start) - startOfDay(now) === 0 ? "" :
+    startOfDay(start) - startOfDay(now) === 86400000 ? "Tomorrow " : start.toLocaleDateString("en-GB", { weekday: "short" }) + " ";
+  return `${day}${clock(start)} ${e.title}${minutes < 60 ? ` · in ${minutes} min` : ""}`;
+}
+
+function renderNext() {
+  const e = nextEvent(), text = describeNext(e);
+  const el = $("#next-event");
+  if (el.dataset.text !== text) {
+    el.dataset.text = text;
+    el.textContent = "";
+    if (e) {
+      const b = document.createElement("b");
+      b.textContent = "\u{F00F0} ";
+      el.append(b, text);
+    }
+  }
+  setText($("#night-next"), text);
+}
+
+function renderAgenda() {
+  const list = $("#agenda-list"), now = Date.now() / 1000, today = startOfDay(new Date());
+  const until = today.getTime() / 1000 + 14 * 86400;
+  const shown = events.filter(e => e.endTs > today.getTime() / 1000 && e.startTs < until);
+  const key = JSON.stringify([shown, Math.floor(now / 60), calendarInfo.configured]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.textContent = "";
+  if (!calendarInfo.configured) {
+    list.innerHTML = `<p class="empty-note">Add your calendars to <code>~/.config/omarchy-tablet/calendars.toml</code>.
+      Google, iCloud, Outlook and most others can share an iCal link; the README says where each one keeps it.</p>`;
+  } else if (!shown.length) {
+    list.innerHTML = `<p class="empty-note">Nothing in the next two weeks.</p>`;
+  }
+  let lastDay = "";
+  for (const e of shown) {
+    const start = new Date(Math.max(e.startTs * 1000, today));
+    const label = startOfDay(start) - today === 0 ? "Today" : startOfDay(start) - today === 86400000 ? "Tomorrow"
+      : start.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    if (label !== lastDay) {
+      lastDay = label;
+      const h = document.createElement("h3");
+      h.textContent = label;
+      list.append(h);
+    }
+    const row = document.createElement("div");
+    row.className = "event" + (e.endTs <= now ? " past" : e.startTs <= now && !e.allDay ? " now" : "");
+    row.innerHTML = `<i></i><div class="when"></div><div class="what"><div></div><div class="where ellipsis"></div></div>`;
+    row.querySelector("i").style.background = e.color;
+    row.querySelector(".when").textContent = e.allDay ? "All day" : clock(new Date(e.startTs * 1000));
+    if (!e.allDay) row.querySelector(".when").append(document.createElement("br"), clock(new Date(e.endTs * 1000)));
+    row.querySelector(".what div").textContent = e.title;
+    row.querySelector(".where").textContent = e.location;
+    list.append(row);
+  }
+  const problems = calendarInfo.calendars.filter(c => c.error).map(c => `${c.name}: ${c.error}`);
+  setText($("#calendar-errors"), problems.length ? `Couldn't load ${problems.join("; ")}` : "");
+}
+
+// ---- Notifications ----
+let seenNotice = Number(localStorage.getItem("seenNotice") || 0), newestNotice = 0;
+const ago = t => {
+  const s = Date.now() / 1000 - t;
+  return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago`
+    : new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+};
+
+function renderNotices(items) {
+  const list = $("#notices-list");
+  const key = JSON.stringify(items.map(i => [i.key, i.title, i.body]));
+  if (list.dataset.key !== key) {
+    list.dataset.key = key;
+    list.textContent = "";
+    if (!items.length) list.innerHTML = `<p class="empty-note">No notifications.</p>`;
+    for (const n of items) {
+      const row = document.createElement("div");
+      row.className = "notice" + (n.urgent ? " urgent" : "");
+      row.dataset.key = n.key;
+      row.innerHTML = `<span class="face"></span><div class="text"><div class="app"><span></span> · <span class="ago"></span></div>
+        <div class="title"></div><div class="body"></div></div><button class="close" aria-label="Dismiss">\u{F0156}</button>`;
+      face(row.querySelector(".face"), n, 0xF009A);
+      row.querySelector(".app span").textContent = n.app;
+      row.querySelector(".title").textContent = n.title;
+      row.querySelector(".body").textContent = n.body;
+      row.querySelector(".close").addEventListener("click", async e => {
+        e.stopPropagation();
+        row.remove();
+        await send("notice-dismiss", n.key);
+        refreshToday();
+      });
+      row.addEventListener("click", async () => {
+        row.remove();
+        await send("notice-open", n.key);
+        refreshToday();
+      });
+      list.append(row);
+    }
+  }
+  for (const n of items) {
+    const row = list.querySelector(`[data-key="${n.key}"] .ago`);
+    if (row) setText(row, ago(n.time));
+  }
+  if (PAGES[page] === "today" && items.length) markSeen(items[0].key);
+}
+
+function markSeen(key) {
+  seenNotice = Math.max(seenNotice, key);
+  localStorage.setItem("seenNotice", seenNotice);
+  $("#go-today").classList.toggle("unread", newestNotice > seenNotice);
+}
+
+let todayBusy = false;
+async function refreshToday() {
+  if (todayBusy) return;
+  todayBusy = true;
+  try {
+    const t = await getJson("/today");
+    const fresh = JSON.stringify(t.calendar.events) !== JSON.stringify(events);
+    events = t.calendar.events;
+    calendarInfo = t.calendar;
+    if (fresh) { shownDay = ""; calendar(); }
+    renderNext();
+    renderAgenda();
+    renderNotices(t.notices);
+  } catch (e) {}
+  todayBusy = false;
+}
+setInterval(() => { if (!document.hidden && (PAGES[page] === "today")) refreshToday(); }, 4000);
+setInterval(() => { if (!document.hidden) refreshToday(); }, 120000);
+setTimeout(refreshToday, 1500);
+
+// ---- Timer ----
+let timerState = null, timerAt = 0, seenAlerts = null;
+const RING = 2 * Math.PI * 46;
+
+function showTimer() {
+  const t = timerState;
+  const left = !t || !t.kind ? 0 : t.paused ? t.left : Math.max(0, t.left - (Date.now() - timerAt) / 1000);
+  const text = `${Math.floor(left / 60)}:${pad(Math.floor(left % 60))}`;
+  const box = $("#timer");
+  box.classList.toggle("idle", !t || !t.kind);
+  box.classList.toggle("break", !!t && t.phase === "break");
+  setText($("#timer-left"), t && t.kind ? text : "0:00");
+  setText($("#timer-phase"), !t || !t.kind ? "Pick a length" : t.phase === "focus" ? `Focus · round ${t.round}`
+    : t.phase === "break" ? "Break" : t.paused ? "Paused" : "Timer");
+  const fill = $("#timer-ring .fill");
+  fill.style.strokeDasharray = t && t.kind && t.total ? `${RING * left / t.total} 1000` : "0 1000";
+  fill.style.opacity = t && t.kind && left > 0 ? 1 : 0;
+  setText($("#timer-toggle"), t && t.paused ? "Resume" : "Pause");
+  $("#timer-skip").style.display = t && t.kind === "pomodoro" ? "" : "none";
+  const rounds = $("#timer-rounds");
+  const dots = t && t.kind === "pomodoro" ? Array.from({ length: 4 }, (_, i) => `<i${i < ((t.round - 1) % 4) + (t.phase === "focus" ? 0 : 1) ? ' class="on"' : ""}></i>`).join("") : "";
+  if (rounds.innerHTML !== dots) rounds.innerHTML = dots;
+  const chip = $("#rail-timer");
+  chip.hidden = !t || !t.kind;
+  setText(chip, text);
+  chip.classList.toggle("paused", !!t && t.paused);
+}
+setInterval(showTimer, 250);
+$("#timer-toggle").addEventListener("click", async () => {
+  await send(timerState && timerState.paused ? "timer-resume" : "timer-pause");
+  setTimeout(refresh, 150);
+});
+
+let audio = null;
+document.addEventListener("pointerdown", () => {
+  if (!audio) try { audio = new AudioContext(); } catch (e) {}
+  if (audio && audio.state === "suspended") audio.resume();
+}, true);
+function chime() {
+  if (!audio) return;
+  const t0 = audio.currentTime;
+  for (let i = 0; i < 3; i++) {
+    const tone = audio.createOscillator(), gain = audio.createGain(), at = t0 + i * 0.4;
+    tone.frequency.value = i === 2 ? 1175 : 880;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.35, at + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.35);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(at);
+    tone.stop(at + 0.36);
+  }
+}
+
+function alertUser(text) {
+  setText($("#alert h1"), text);
+  $("#alert").classList.add("on");
+  wakeUp();
+  chime();
+}
+$("#alert").addEventListener("click", () => $("#alert").classList.remove("on"));
+
+function renderTimer(t) {
+  timerState = t;
+  timerAt = Date.now();
+  if (seenAlerts !== null && t.alerts > seenAlerts) alertUser(t.alert);
+  seenAlerts = t.alerts;
+  showTimer();
+}
+
+// ---- Deck ----
+let deckBusy = false;
+async function refreshDeck() {
+  if (deckBusy) return;
+  deckBusy = true;
+  try {
+    const d = await getJson("/deck"), grid = $("#deck-grid");
+    const key = JSON.stringify(d);
+    if (grid.dataset.key !== key) {
+      grid.dataset.key = key;
+      grid.textContent = "";
+      d.buttons.forEach((b, i) => {
+        const el = document.createElement("button");
+        el.dataset.do = "deck";
+        el.dataset.arg = i;
+        el.innerHTML = `<b></b><span class="ellipsis"></span>`;
+        el.querySelector("b").textContent = icon(b.icon);
+        if (b.color) el.querySelector("b").style.color = b.color;
+        el.querySelector("span").textContent = b.label;
+        grid.append(el);
+      });
+      setText($("#deck-note"), d.error ? `deck.toml: ${d.error}` : d.custom ? "Buttons from ~/.config/omarchy-tablet/deck.toml"
+        : "Example buttons. Copy config/deck.toml to ~/.config/omarchy-tablet/deck.toml to make your own.");
+    }
+  } catch (e) {}
+  deckBusy = false;
+}
+
+// ---- System ----
+let procSort = "cpu", systemBusy = false;
+const bytes = b => b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : `${Math.round(b / 1048576)} MB`;
+document.querySelectorAll("#proc-sort button").forEach(b => b.addEventListener("click", () => {
+  procSort = b.dataset.sort;
+  document.querySelectorAll("#proc-sort button").forEach(x => x.classList.toggle("on", x === b));
+  refreshSystem();
+}));
+
+function definitions(dl, rows) {
+  const key = JSON.stringify(rows);
+  if (dl.dataset.key === key) return;
+  dl.dataset.key = key;
+  dl.textContent = "";
+  for (const [name, value] of rows) {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = name;
+    dd.textContent = value;
+    dd.className = "ellipsis";
+    dl.append(dt, dd);
+  }
+}
+
+function renderSystem(s) {
+  const list = $("#proc-list"), items = s[procSort];
+  const names = items.map(p => p.name).join("\n");
+  if (list.dataset.names !== names) {
+    list.dataset.names = names;
+    list.textContent = "";
+    for (const p of items) {
+      const row = document.createElement("div");
+      row.className = "proc";
+      row.innerHTML = `<span class="face"></span><span class="name ellipsis"><span></span><small></small></span>
+        <span class="num cpu"></span><span class="num mem"></span>`;
+      face(row.querySelector(".face"), p, 0xF08C6);
+      row.querySelector(".name span").textContent = p.name;
+      if (p.kill) {
+        const end = document.createElement("button");
+        end.className = "end";
+        end.dataset.hold = "end-app";
+        end.dataset.arg = p.name;
+        end.dataset.note = "End";
+        end.innerHTML = `<i class="hold-fill"></i><small>End</small>`;
+        row.append(end);
+      } else {
+        row.append(document.createElement("span"));
+      }
+      list.append(row);
+    }
+  }
+  items.forEach((p, i) => {
+    const row = list.children[i];
+    setText(row.querySelector(".name small"), p.count > 1 ? `×${p.count}` : "");
+    setText(row.querySelector(".cpu"), `${p.cpu.toFixed(1)}%`);
+    row.querySelector(".cpu").classList.toggle("hot", p.cpu > 25);
+    setText(row.querySelector(".mem"), bytes(p.mem));
+  });
+
+  const a = s.about, [d, h, m] = a.uptime;
+  definitions($("#about dl"), [["Name", a.host], ["Omarchy", a.omarchy], ["Kernel", a.kernel],
+    ["Up", [d && `${d} d`, h && `${h} h`, `${m} min`].filter(Boolean).join(" ")], ["Load", `${a.load[0]} on ${a.cores} threads`]]);
+
+  const disks = $("#disk-list"), key = s.disks.map(x => x.mount).join();
+  if (disks.dataset.key !== key) {
+    disks.dataset.key = key;
+    disks.textContent = "";
+    for (const x of s.disks) {
+      const el = document.createElement("div");
+      el.className = "meter cpu";
+      el.innerHTML = `<div class="top"><span class="ellipsis"></span><span class="value"><span></span><small></small></span></div><div class="bar"><i></i></div>`;
+      el.querySelector(".top > span").textContent = x.mount;
+      disks.append(el);
+    }
+  }
+  s.disks.forEach((x, i) => {
+    const el = disks.children[i], percent = 100 * x.used / x.total;
+    setText(el.querySelector(".value span"), bytes(x.used));
+    setText(el.querySelector(".value small"), `of ${bytes(x.total)}`);
+    el.querySelector(".bar i").style.transform = `translateX(${percent - 100}%)`;
+    heat(el, percent);
+  });
+
+  const u = s.updates, status = $("#updates-status");
+  setText(status, u.checking ? "Checking…" : u.available ? "Updates are ready" : u.available === false ? "Up to date" : "Not checked yet");
+  status.classList.toggle("available", !!u.available);
+  setText($("#updates-list"), u.available ? u.items.join("\n") : u.checked ? `Checked ${ago(u.checked)}` : "");
+  $("#updates .go").style.visibility = u.available ? "" : "hidden";
+}
+
+async function refreshSystem() {
+  if (systemBusy) return;
+  systemBusy = true;
+  try { renderSystem(await getJson("/system")); } catch (e) {}
+  systemBusy = false;
+}
+setInterval(() => { if (!document.hidden && PAGES[page] === "system") refreshSystem(); }, 2000);
+
+// ---- Network ----
+let networkBusy = false;
+const mbps = b => `${(b * 8 / 1e6).toFixed(b * 8 >= 1e7 ? 0 : 1)} Mbit/s`;
+
+function fitCanvas(canvas) {
+  const ratio = devicePixelRatio || 1, w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const g = canvas.getContext("2d");
+  g.setTransform(ratio, 0, 0, ratio, 0, 0);
+  g.clearRect(0, 0, w, h);
+  return [g, canvas.clientWidth, canvas.clientHeight];
+}
+
+function graph(canvas, series, slots) {
+  const [g, w, h] = fitCanvas(canvas);
+  const top = Math.max(1, ...series.flatMap(s => s.values.filter(v => v !== null)));
+  g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--selection");
+  g.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, h * i / 4); g.lineTo(w, h * i / 4); g.stroke(); }
+  for (const s of series) {
+    const color = getComputedStyle(document.documentElement).getPropertyValue(s.color).trim();
+    const x = i => w - (s.values.length - 1 - i) * w / (slots - 1);
+    const y = v => h - 4 - (h - 8) * v / top;
+    g.beginPath();
+    let open = false;
+    s.values.forEach((v, i) => {
+      if (v === null) { open = false; return; }
+      if (open) g.lineTo(x(i), y(v)); else { g.moveTo(x(i), y(v)); open = true; }
+    });
+    g.strokeStyle = color;
+    g.lineWidth = 2.5;
+    g.lineJoin = "round";
+    g.stroke();
+    if (s.fill && s.values.length > 1) {
+      g.lineTo(x(s.values.length - 1), h);
+      g.lineTo(x(0), h);
+      g.closePath();
+      g.globalAlpha = 0.15;
+      g.fillStyle = color;
+      g.fill();
+      g.globalAlpha = 1;
+    }
+  }
+}
+
+function renderNetwork(n) {
+  const last = n.traffic[n.traffic.length - 1] || [0, 0];
+  setText($("#traffic .down span"), mbps(last[0]));
+  setText($("#traffic .up span"), mbps(last[1]));
+  graph($("#traffic canvas"), [{ values: n.traffic.map(t => t[0]), color: "--green", fill: true },
+    { values: n.traffic.map(t => t[1]), color: "--magenta", fill: true }], 120);
+
+  const ms = list => { const v = list.filter(x => x !== null); return v.length ? v[v.length - 1] : null; };
+  for (const name of ["router", "internet"]) {
+    const v = ms(n.pings[name]), el = $(`#ping-${name}`);
+    el.innerHTML = v === null ? "<small>waiting</small>" : `${v < 10 ? v.toFixed(1) : Math.round(v)}<small>ms</small>`;
+  }
+  graph($("#latency canvas"), [{ values: n.pings.router, color: "--accent" }, { values: n.pings.internet, color: "--yellow" }], 60);
+
+  const i = n.info;
+  definitions($("#addresses dl"), [
+    ["Interface", i.nic ? `${i.nic}${i.wifi ? " (Wi-Fi)" : ""}` : "None"],
+    ["Link", i.link ? (i.link >= 1000 ? `${i.link / 1000} Gbit/s` : `${i.link} Mbit/s`) : "–"],
+    ["This PC", i.address || "–"], ["Router", i.gateway || "–"],
+    ["Public", n.public.ip || "–"],
+  ]);
+
+  const s = n.speed;
+  const number = (v, unit) => v === null ? "–" : `${v}<small>${unit}</small>`;
+  $("#speed-down").innerHTML = number(s.down, "Mbit/s");
+  $("#speed-up").innerHTML = number(s.up, "Mbit/s");
+  $("#speed-latency").innerHTML = number(s.latency, "ms");
+  $("#speed-go").disabled = s.running;
+  setText($("#speed-go"), s.running ? { latency: "Measuring latency…", down: "Measuring download…", up: "Measuring upload…" }[s.phase] || "Starting…" : "Start");
+  setText($("#speed-note"), s.error ? `The test failed: ${s.error}` : s.at ? `Measured ${ago(s.at)} against Cloudflare.` : "Measures against Cloudflare. Uses about 100 MB.");
+}
+
+async function refreshNetwork() {
+  if (networkBusy) return;
+  networkBusy = true;
+  try { renderNetwork(await getJson("/network")); } catch (e) {}
+  networkBusy = false;
+}
+setInterval(() => { if (!document.hidden && PAGES[page] === "network") refreshNetwork(); }, 1000);
+
+// ---- Settings: away detection and the night clock ----
+let settings = null, idleFor = null;
+document.querySelectorAll("[data-setting]").forEach(b => b.addEventListener("click", async () => {
+  if (!settings) return;
+  const [group, key] = b.dataset.setting.split(".");
+  const value = b.dataset.value ? Number(b.dataset.value) : !settings[group][key];
+  settings[group][key] = value;
+  renderSettings();
+  await send("setting", [b.dataset.setting, value]);
+}));
+
+function renderSettings() {
+  if (!settings) return;
+  document.querySelectorAll("[data-setting]").forEach(b => {
+    const [group, key] = b.dataset.setting.split(".");
+    const value = settings[group][key];
+    b.classList.toggle("on", b.dataset.value ? Number(b.dataset.value) === value : !!value);
+    if (group === "away" && key !== "on") b.disabled = !settings.away.on;
+  });
+  setText($("#night-status"), `${pad(settings.night.from)}:00 to ${pad(settings.night.to)}:00, after 2 minutes untouched`);
+}
+
+const PAGE_REFRESH = { audio: refreshMixer, power: refreshPower, today: refreshToday, deck: refreshDeck,
+  system: refreshSystem, network: refreshNetwork };
 
 function render(s) {
   for (const [k, v] of Object.entries(s.theme)) document.documentElement.style.setProperty(`--${k}`, v);
@@ -718,6 +1471,17 @@ function render(s) {
     b.classList.toggle("used", !!s.ws && s.ws.used.includes(n));
   }
   if (s.mixer) renderSound(s.mixer);
+
+  renderTimer(s.timer);
+  $("#rail-rec").hidden = !s.recording;
+  $("#capture").classList.toggle("recording", s.recording);
+  document.querySelectorAll("#capture .rec span").forEach((el, i) =>
+    setText(el, s.recording ? "Stop recording" : i ? "Record region" : "Record screen"));
+  newestNotice = s.noticeKey;
+  $("#go-today").classList.toggle("unread", newestNotice > seenNotice);
+  if (JSON.stringify(s.settings) !== JSON.stringify(settings)) { settings = s.settings; renderSettings(); }
+  idleFor = s.idle;
+  renderNext();
 }
 
 // A sleeping PC can leave a request hanging, so every request gets a time limit.
@@ -801,13 +1565,13 @@ document.addEventListener("click", async e => {
     } catch (err) {}
   }
   const to = e.target.closest("[data-go]");
-  if (to) return go(Number(to.dataset.go));
+  if (to) return go(PAGES.indexOf(to.dataset.go));
   const b = e.target.closest("[data-do]");
   if (!b || b.disabled) return;
   const arg = b.dataset.arg;
   const name = b.dataset.do;
-  await send(name, name === "workspace" ? Number(arg) : name === "media" ? [b.dataset.player, arg] : arg);
-  setTimeout(refresh, 250);
+  await send(name, name === "media" ? [b.dataset.player, arg] : /^\d+$/.test(arg || "") ? Number(arg) : arg);
+  setTimeout(() => { refresh(); const opened = PAGE_REFRESH[PAGES[page]]; if (opened) opened(); }, 250);
 });
 
 const camera = { stream: null, feed: null, facing: "user" };
@@ -864,8 +1628,9 @@ async function startFeed(stream, onend) {
 }
 
 async function cameraOn() {
-  // The light meter may be holding the camera for a moment.
+  // The light meter and away detection may be holding the camera.
   if (light.stream) light.stream.getTracks().forEach(t => t.stop());
+  eyeClose();
   try {
     const stream = camera.stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: camera.facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
@@ -937,7 +1702,7 @@ function pictureLevel(video, canvas) {
 }
 
 async function measureLight() {
-  if (light.busy || document.hidden || document.body.classList.contains("offline")) return;
+  if (light.busy || night || document.hidden || document.body.classList.contains("offline")) return;
   // The back camera sees a different part of the room.
   if (camera.stream && camera.facing !== "user") return;
   light.busy = true;
@@ -946,7 +1711,7 @@ async function measureLight() {
     video.muted = true;
     canvas.width = 80;
     canvas.height = 60;
-    video.srcObject = camera.stream || (light.stream = await navigator.mediaDevices.getUserMedia({
+    video.srcObject = camera.stream || eye.stream || (light.stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user", width: { ideal: 160 }, height: { ideal: 120 } },
     }));
     await video.play();
@@ -975,6 +1740,140 @@ async function measureLight() {
 }
 setInterval(measureLight, LIGHT.every);
 setTimeout(measureLight, 3000);
+
+// ---- Away detection ----
+// When no one has moved in front of the tablet for a while and the PC hasn't been touched for as
+// long, the PC locks and what plays pauses. The front camera watches for movement twice a second
+// at 32 by 24 pixels; like the light check, no picture leaves the tablet.
+const eye = { stream: null, video: null, canvas: null, last: null, noise: 4, seen: Date.now(), away: false,
+  opening: false, failed: false, motion: 0 };
+
+function eyeWanted() {
+  return !!settings && settings.away.on && !document.hidden && !document.body.classList.contains("offline");
+}
+
+async function eyeOpen() {
+  if (eye.stream || eye.opening) return;
+  eye.opening = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 160 }, height: { ideal: 120 }, frameRate: { ideal: 5 } },
+    });
+    if (!eyeWanted() || camera.stream) return stream.getTracks().forEach(t => t.stop());
+    const video = document.createElement("video");
+    video.muted = true;
+    video.srcObject = stream;
+    await video.play();
+    eye.stream = stream;
+    eye.video = video;
+    eye.failed = false;
+  } catch (e) {
+    eye.failed = true;
+    console.error("away:", e.message);
+  } finally {
+    eye.opening = false;
+  }
+}
+
+function eyeClose() {
+  if (eye.stream) eye.stream.getTracks().forEach(t => t.stop());
+  eye.stream = eye.video = eye.last = null;
+}
+
+function lookForMovement() {
+  if (!eyeWanted()) return eyeClose();
+  let source = null;
+  if (camera.stream) {
+    eyeClose();
+    // The back camera can't see the desk, so it doesn't count anyone as gone.
+    if (camera.facing !== "user") { eye.seen = Date.now(); return; }
+    source = $("#preview video");
+  } else {
+    eyeOpen();
+    source = eye.video;
+  }
+  if (!source || source.readyState < 2) return;
+  const canvas = eye.canvas || (eye.canvas = Object.assign(document.createElement("canvas"), { width: 32, height: 24 }));
+  const g = canvas.getContext("2d", { willReadFrequently: true });
+  g.drawImage(source, 0, 0, 32, 24);
+  const pixels = g.getImageData(0, 0, 32, 24).data, gray = new Float32Array(32 * 24);
+  for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * pixels[i * 4] + 0.587 * pixels[i * 4 + 1] + 0.114 * pixels[i * 4 + 2];
+  if (eye.last) {
+    let total = 0, moved = 0;
+    const diffs = gray.map((v, i) => Math.abs(v - eye.last[i]));
+    for (const d of diffs) total += d;
+    // A still picture still flickers a little, more so in the dark; that floor is learned as it goes.
+    const mean = total / diffs.length;
+    eye.noise = mean < eye.noise ? mean : eye.noise * 0.98 + mean * 0.02;
+    const threshold = Math.max(10, 4 * eye.noise);
+    for (const d of diffs) if (d > threshold) moved++;
+    eye.motion = moved / diffs.length;
+    // Someone sitting at the desk fills only an edge of the picture, so a few changed pixels count.
+    if (moved >= 3) eye.seen = Date.now();
+  }
+  eye.last = gray;
+}
+setInterval(lookForMovement, 500);
+
+function checkAway() {
+  const status = $("#away-status");
+  if (!settings || !settings.away.on) {
+    eye.away = false;
+    return setText(status, "Off");
+  }
+  const quiet = (Date.now() - eye.seen) / 1000, limit = settings.away.minutes * 60;
+  const pcIdle = idleFor === null ? Infinity : idleFor;
+  if (!eye.away && quiet >= limit && pcIdle >= limit && (eye.stream || camera.stream)) {
+    eye.away = true;
+    send("away");
+  }
+  if (eye.away && quiet < 5) eye.away = false;
+  setText(status, eye.failed ? "The front camera isn't available"
+    : camera.stream && camera.facing !== "user" ? "Paused while the back camera is on"
+    : eye.away ? "Away, the PC was locked" : quiet < 15 ? "Someone is at the desk"
+    : `No one seen for ${quiet < 60 ? `${Math.round(quiet)} s` : `${Math.floor(quiet / 60)} min`}`
+      + (idleFor !== null && idleFor < limit ? ", but the PC is in use" : ""));
+}
+setInterval(checkAway, 1000);
+
+// ---- Night clock ----
+let night = false, lastTouch = Date.now();
+document.addEventListener("pointerdown", () => { lastTouch = eye.seen = Date.now(); }, true);
+
+function nightHours() {
+  const h = new Date().getHours(), { from, to } = settings.night;
+  return from <= to ? h >= from && h < to : h >= from || h < to;
+}
+
+function wakeUp() {
+  lastTouch = Date.now();
+  if (!night) return;
+  night = false;
+  document.body.classList.remove("night");
+  light.sent = null;
+  measureLight();
+}
+
+function checkNight() {
+  const want = !!settings && settings.night.on && nightHours() && Date.now() - lastTouch > 120000
+    && !document.body.classList.contains("offline") && !$("#alert").classList.contains("on");
+  if (want && !night) {
+    night = true;
+    document.body.classList.add("night");
+    light.sent = 10;
+    send("brightness", 10);
+  } else if (!want && night) {
+    wakeUp();
+  }
+  if (night) {
+    const d = new Date();
+    setText($("#night-time"), clock(d));
+    setText($("#night-date"), d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }));
+  }
+}
+setInterval(checkNight, 1000);
+$("#nightclock").addEventListener("click", wakeUp);
+
 </script>
 </body>
 </html>

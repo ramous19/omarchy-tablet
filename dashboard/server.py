@@ -30,6 +30,7 @@ HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 CAMERA = "/dev/video10"
 MESSAGE_MAX = 4_000_000
 SINK, SOURCE = "@DEFAULT_AUDIO_SINK@", "@DEFAULT_AUDIO_SOURCE@"
+VOLUME_MAX = 150
 
 APPS = {
     "browser": ["omarchy", "launch", "browser"],
@@ -245,6 +246,10 @@ def mixer():
     default = out(["pactl", "get-default-sink"]).strip()
     outputs = [{"name": s["name"], "label": s.get("description") or s["name"], "on": s["name"] == default}
                for s in pactl("list", "sinks")]
+    default_input = out(["pactl", "get-default-source"]).strip()
+    inputs = [{"name": s["name"], "label": s.get("description") or s["name"], "on": s["name"] == default_input}
+              for s in pactl("list", "sources")
+              if not s["name"].endswith(".monitor") and (s.get("properties") or {}).get("device.class") != "monitor"]
     apps = []
     for stream in pactl("list", "sink-inputs"):
         p = stream.get("properties") or {}
@@ -256,7 +261,7 @@ def mixer():
             "level": pactl_level(stream), "muted": bool(stream.get("mute")),
             "icon": app_icon(p.get("application.icon_name"), p.get("application.process.binary"), name),
         })
-    return {"outputs": outputs, "apps": apps, **audio()}
+    return {"outputs": outputs, "inputs": inputs, "apps": apps, **audio()}
 
 
 @cached(30)
@@ -465,17 +470,18 @@ def act(name, arg):
         spawn(COMMANDS[name])
     elif name == "app" and arg in APPS:
         spawn(APPS[arg])
-    elif name == "volume" and type(arg) is int and 0 <= arg <= 100:
-        out(["wpctl", "set-volume", SINK, f"{arg / 100:.2f}"])
-    elif name == "mic-volume" and type(arg) is int and 0 <= arg <= 100:
-        out(["wpctl", "set-volume", SOURCE, f"{arg / 100:.2f}"])
+    elif name in ("volume", "mic-volume") and type(arg) is int and 0 <= arg <= VOLUME_MAX:
+        target = SINK if name == "volume" else SOURCE
+        out(["wpctl", "set-volume", target, f"{arg / 100:.2f}"])
     elif name == "app-volume" and isinstance(arg, list) and len(arg) == 2 \
-            and all(type(x) is int for x in arg) and arg[0] >= 0 and 0 <= arg[1] <= 100:
+            and all(type(x) is int for x in arg) and arg[0] >= 0 and 0 <= arg[1] <= VOLUME_MAX:
         out(["pactl", "set-sink-input-volume", str(arg[0]), f"{arg[1]}%"])
     elif name == "app-mute" and type(arg) is int and arg >= 0:
         out(["pactl", "set-sink-input-mute", str(arg), "toggle"])
     elif name == "output" and any(o["name"] == arg for o in mixer()["outputs"]):
         out(["pactl", "set-default-sink", arg])
+    elif name == "input" and any(i["name"] == arg for i in mixer()["inputs"]):
+        out(["pactl", "set-default-source", arg])
     elif name == "workspace" and type(arg) is int and 1 <= arg <= 10:
         out(["hyprctl", "dispatch", f"o.workspaces.focus({arg})"])
     elif name == "media" and arg in ("PlayPause", "Next", "Previous"):

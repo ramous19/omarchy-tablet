@@ -113,8 +113,9 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
   webcam need the cable.
 - Leaving monitor mode moves the tablet's windows to the screen closest to it.
 - Move between the dashboard's pages with the rail on the left, or swipe sideways.
-- The **Audio** page picks the output device and sets the volume of the output, the mic and each
-  app, like the sources in Omarchy's volume panel.
+- The **Audio** page shows the active output and microphone, lets you switch devices, and sets
+  output, mic and app levels up to 150%. Swipe across the fader cards to scroll when they don't fit;
+  drag the slider itself up or down to change its level.
 - The **Power** page has the actions of Omarchy's system menu. Lock and Screensaver go on a tap;
   Suspend, Log out, Reboot and Shut down need a press held for a second, so a brush can't trigger
   them.

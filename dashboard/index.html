@@ -117,7 +117,7 @@ button:active { transform: scale(.95); background: var(--selection); }
 #sound-output { font-size: 15px; color: var(--foreground); min-width: 0; }
 #volume { display: flex; align-items: center; gap: 12px; }
 #volume button { width: 56px; height: 56px; font-size: 28px; background: var(--selection); flex: none; }
-#volume output { width: 42px; text-align: right; font-size: 20px; color: var(--bright_foreground); }
+#volume output { width: 4ch; text-align: right; font-size: 20px; color: var(--bright_foreground); }
 #slider { flex: 1; height: 56px; position: relative; touch-action: none; }
 #slider::before { content: ""; position: absolute; left: 0; right: 0; top: 22px; height: 12px; border-radius: 6px; background: var(--selection); }
 #slider i { position: absolute; left: 0; top: 22px; height: 12px; border-radius: 6px; background: var(--accent); }
@@ -163,15 +163,21 @@ button:active { transform: scale(.95); background: var(--selection); }
 #outputs button b { font-weight: normal; font-size: 32px; color: var(--dark_foreground); }
 #outputs button.on { background: var(--selection); color: var(--bright_foreground); box-shadow: inset 0 0 0 2px var(--accent); }
 #outputs button.on b { color: var(--accent); }
-#faders { flex: 1; min-height: 0; display: flex; gap: 14px; }
+#input-picker { display: flex; flex: none; align-items: center; gap: 12px; }
+#input-picker[hidden] { display: none; }
+#input-picker select { min-width: 0; max-width: 80%; padding: 10px; font: inherit; color: var(--bright_foreground);
+  background: var(--lighter_background); border: 1px solid var(--muted); border-radius: 8px; }
+#faders { flex: 1; min-height: 0; display: flex; gap: 14px; overflow-x: auto; overflow-y: hidden; touch-action: none; }
+#faders::-webkit-scrollbar { height: 10px; }
+#faders::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 5px; }
 #faders .sep { flex: none; width: 2px; margin: 24px 4px; border-radius: 1px; background: var(--selection); }
-.fader { flex: 1 1 0; max-width: 230px; min-width: 0; padding: 20px 14px 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; --color: var(--accent); }
+.fader { flex: 1 1 0; max-width: 230px; min-width: 156px; padding: 20px 14px 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; --color: var(--accent); }
 .fader .face { width: 72px; height: 72px; font-size: 56px; margin-bottom: 4px; }
 .fader .name { max-width: 100%; font-size: 19px; font-weight: bold; color: var(--bright_foreground); }
 .fader .detail { max-width: 100%; min-height: 1.3em; font-size: 14px; color: var(--dark_foreground); }
 .fader .value { font-size: 30px; font-weight: bold; color: var(--bright_foreground); }
 .fader .value small { font-size: 18px; color: var(--dark_foreground); margin-left: 2px; }
-.fader .track { flex: 1; width: 100%; min-height: 120px; position: relative; touch-action: none; }
+.fader .track { flex: 1; width: 68px; min-height: 120px; position: relative; touch-action: none; }
 .fader .track::before { content: ""; position: absolute; left: 50%; margin-left: -10px; width: 20px; top: 20px; bottom: 20px; border-radius: 10px; background: var(--selection); }
 .fader .track i { position: absolute; left: 50%; margin-left: -10px; width: 20px; bottom: 20px; border-radius: 10px; background: var(--color); }
 .fader .track i::after { content: ""; position: absolute; left: -12px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: var(--bright_foreground); }
@@ -275,6 +281,7 @@ button:active { transform: scale(.95); background: var(--selection); }
 
 <div class="page" id="audio">
   <div id="outputs"></div>
+  <label id="input-picker" hidden><span class="label">Microphone</span><select id="input-device"></select></label>
   <div id="faders"><div class="sep"></div><div class="card fader empty"><div><b>&#xF0387;</b>No apps are playing sound</div></div></div>
 </div>
 
@@ -327,7 +334,7 @@ function calendar() {
 }
 setInterval(() => { tick(); calendar(); }, 1000); tick(); calendar();
 
-// Pages: the rail, or a sideways swipe anywhere except on a slider.
+// Overflowing fader cards scroll; other sideways swipes switch pages.
 const PAGES = ["home", "audio", "power"];
 const strip = $("#strip"), pages = $("#pages");
 let page = 0;
@@ -350,26 +357,38 @@ window.addEventListener("resize", () => place());
 
 let swipe = null, swallowClick = 0;
 pages.addEventListener("pointerdown", e => {
-  if (!e.isPrimary || e.target.closest(".track, #slider")) return;
-  swipe = { x: e.clientX, y: e.clientY, at: Date.now(), moving: false };
+  if (!e.isPrimary || e.button !== 0 || e.target.closest(".track, #input-picker, #slider")) return;
+  const row = e.target.closest("#faders");
+  const scroll = row && row.scrollWidth > row.clientWidth ? row : null;
+  // Leave mouse interaction with the native scrollbar alone.
+  if (scroll && e.pointerType === "mouse") return;
+  swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, at: Date.now(), moving: false,
+    scroll, left: scroll ? scroll.scrollLeft : 0 };
 });
 document.addEventListener("pointermove", e => {
-  if (!swipe || !e.isPrimary) return;
+  if (!swipe || e.pointerId !== swipe.id) return;
   const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
   if (!swipe.moving) {
     if (Math.abs(dx) < 24 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
     swipe.moving = true;
     cancelHold();
-    strip.classList.add("dragging");
+    if (!swipe.scroll) strip.classList.add("dragging");
+  }
+  if (swipe.scroll) {
+    swipe.scroll.scrollLeft = swipe.left - dx;
+    return;
   }
   const edge = (page === 0 && dx > 0) || (page === PAGES.length - 1 && dx < 0);
   place(edge ? dx / 4 : dx);
 });
 function endSwipe(e) {
+  if (!swipe || e.pointerId !== swipe.id) return;
   const s = swipe;
   swipe = null;
-  if (!s || !s.moving) return;
+  if (!s.moving) return;
   swallowClick = Date.now();
+  if (s.scroll) return;
+  if (e.type === "pointercancel") return go(page);
   const dx = e.clientX - s.x, fast = Math.abs(dx) / (Date.now() - s.at) > 0.6;
   go(Math.abs(dx) > pages.clientWidth * 0.18 || fast ? page - Math.sign(dx) : page);
 }
@@ -422,19 +441,21 @@ const send = (name, arg) => fetch("/do", {
 }).catch(() => {});
 
 // A slider shows the level the finger sets, and ignores the PC's older reading for a moment after.
+const VOLUME_MAX = 150;
 function slider(el, vertical, onShow, onSet) {
   const fill = el.querySelector("i"), s = { value: 0, down: false, busy: false, pending: null, release: null };
   s.show = v => {
     s.value = v;
+    const fraction = Math.max(0, Math.min(1, v / VOLUME_MAX));
     fill.style[vertical ? "height" : "width"] = vertical
-      ? `calc((100% - 40px) * ${v / 100})` : `calc((100% - 26px) * ${v / 100} + 13px)`;
+      ? `calc((100% - 40px) * ${fraction})` : `calc((100% - 26px) * ${fraction} + 13px)`;
     onShow(v);
   };
   s.set = v => { if (!s.busy) s.show(v); };
   const drag = e => {
     const box = el.getBoundingClientRect();
     const f = vertical ? (box.bottom - 20 - e.clientY) / (box.height - 40) : (e.clientX - box.left - 13) / (box.width - 26);
-    s.show(Math.round(100 * Math.max(0, Math.min(1, f))));
+    s.show(Math.round(VOLUME_MAX * Math.max(0, Math.min(1, f))));
     if (!s.pending) s.pending = setTimeout(() => { s.pending = null; onSet(s.value); }, 60);
   };
   el.addEventListener("pointerdown", e => {
@@ -451,7 +472,7 @@ function slider(el, vertical, onShow, onSet) {
   return s;
 }
 
-const volume = slider($("#slider"), false, v => setText($("#volume output"), String(v)), v => send("volume", v));
+const volume = slider($("#slider"), false, v => setText($("#volume output"), `${v}%`), v => send("volume", v));
 
 function face(el, app, glyph) {
   const key = app && app.icon ? `/icon?${app.icon}` : "";
@@ -518,9 +539,32 @@ function showFader(f, { name, detail, level, muted, app, glyph, mic }) {
   face(f.el.querySelector(".face"), app, glyph);
   setText(f.el.querySelector(".name"), name);
   setText(f.el.querySelector(".detail"), detail);
+  f.el.querySelector(".detail").title = detail;
   f.el.classList.toggle("muted", muted);
   setText(f.el.querySelector(".mute"), icon(mic ? (muted ? 0xF036D : 0xF036C) : muted ? 0xF0581 : 0xF057E));
   f.slider.set(level);
+}
+
+const inputDevice = $("#input-device");
+inputDevice.addEventListener("change", async () => {
+  await send("input", inputDevice.value);
+  setTimeout(refreshMixer, 200);
+});
+
+function renderInputs(inputs) {
+  const active = inputs.find(i => i.on);
+  $("#input-picker").hidden = inputs.length < 2 && (inputs.length === 0 || !!active);
+  const key = JSON.stringify(inputs.map(i => [i.name, i.label]));
+  if (inputDevice.dataset.key !== key) {
+    inputDevice.dataset.key = key;
+    inputDevice.textContent = "";
+    const placeholder = new Option("Choose a microphone", "");
+    placeholder.disabled = true;
+    inputDevice.add(placeholder);
+    for (const { name, label } of inputs) inputDevice.add(new Option(label, name));
+  }
+  inputDevice.value = active ? active.name : "";
+  return active ? active.label : (inputs.length ? "No microphone selected" : "No microphone found");
 }
 
 function renderMixer(m) {
@@ -546,7 +590,7 @@ function renderMixer(m) {
   if (!master.el.parentNode) box.insertBefore(master.el, sep);
   if (!mic.el.parentNode) box.insertBefore(mic.el, sep);
   showFader(master, { name: "Output", detail: output ? output.label : "", ...m.out, glyph: 0xF057E });
-  showFader(mic, { name: "Microphone", detail: "", ...m.mic, glyph: m.mic.muted ? 0xF036D : 0xF036C, mic: true });
+  showFader(mic, { name: "Microphone", detail: renderInputs(m.inputs), ...m.mic, glyph: m.mic.muted ? 0xF036D : 0xF036C, mic: true });
   volume.set(m.out.level);
 
   const live = new Set();

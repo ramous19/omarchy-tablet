@@ -1015,7 +1015,7 @@ function renderAgenda() {
   list.textContent = "";
   if (!calendarInfo.configured) {
     list.innerHTML = `<p class="empty-note">Add your calendars to <code>~/.config/omarchy-tablet/calendars.toml</code>.
-      Google, iCloud, Outlook and most others can share an iCal link; the README says where each one keeps it.</p>`;
+      Sign in to iCloud, Fastmail or another CalDAV account with an app-specific password, or add an iCal link from Google, Outlook and others; the README shows how.</p>`;
   } else if (!shown.length) {
     list.innerHTML = `<p class="empty-note">Nothing in the next two weeks.</p>`;
   }

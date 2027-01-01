@@ -123,30 +123,46 @@ Run it again with other numbers to change them. It works on tablets whose charge
 
 ### Add your calendars (optional)
 
-The Today page and the calendar on the home page show events from any calendar that gives an
-iCal (`.ics`) link. List them in `~/.config/omarchy-tablet/calendars.toml`:
+The Today page and the calendar on the home page show events from as many calendars as you like,
+from any mix of providers. List them in `~/.config/omarchy-tablet/calendars.toml`.
+
+**iCloud (the iPhone's Calendar app), Fastmail, Yahoo, Nextcloud and other CalDAV servers:** add
+the account once, and every calendar in it shows up with the color it has on your iPhone.
+
+```toml
+[[account]]
+provider = "icloud"                # or "fastmail", "yahoo", or url = "https://..." for others
+username = "you@icloud.com"        # your Apple Account email
+password = "abcd-efgh-ijkl-mnop"   # an app-specific password, not your Apple Account password
+# calendars = ["Home", "Work"]     # optional: only these calendars
+# password_command = "pass show icloud-calendar"   # instead of password, to keep it out of the file
+```
+
+For iCloud, make the app-specific password at [account.apple.com](https://account.apple.com),
+under **Sign-In and Security**, **App-Specific Passwords**. Fastmail and Yahoo make them in their
+account security settings. Add one `[[account]]` per account.
+
+**Google, Outlook, Proton and others:** add each calendar's private iCal (`.ics`) link.
 
 ```toml
 [[calendar]]
 name = "Personal"
 url = "https://calendar.google.com/calendar/ical/.../basic.ics"
 color = "#7aa2f7"
-
-[[calendar]]
-name = "Family"
-url = "webcal://p123-caldav.icloud.com/published/2/..."
-color = "#9ece6a"
 ```
 
 | Provider | Where to find the link |
 |---|---|
 | Google | Calendar settings, the calendar, **Integrate calendar**, **Secret address in iCal format** |
-| iCloud | The Calendar app or icloud.com, share the calendar, turn on **Public Calendar**, copy the link |
 | Outlook | Outlook on the web, Settings, Calendar, **Shared calendars**, **Publish a calendar**, the ICS link |
-| Fastmail, Proton and others | The calendar's share or export settings, a read-only iCal link |
+| Proton and others | The calendar's share or export settings, a read-only iCal link |
 
-The dashboard reads the links every 15 minutes, or when you tap **Refresh**. The links are read
-only, but anyone who has one can see that calendar, so keep the file private.
+Google or Outlook calendars that your iPhone also shows don't come through the iCloud account,
+so add them with their iCal links.
+
+The dashboard reads the calendars every 15 minutes, or when you tap **Refresh**, and keeps showing
+the last copy when one can't be reached. It only reads them, never changes them. The file holds
+passwords and private links, so keep it to yourself: `chmod 600 ~/.config/omarchy-tablet/calendars.toml`.
 
 ### Make your own buttons (optional)
 
@@ -212,7 +228,7 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 |---|---|
 | `dashboard/index.html` | How the dashboard looks and behaves |
 | `dashboard/server.py` | PC stats, and the commands behind the buttons (`APPS`, `COMMANDS`) |
-| `dashboard/calendars.py` | Reads the calendars in `calendars.toml` |
+| `dashboard/calendars.py` | Reads the iCal links and CalDAV accounts in `calendars.toml` |
 | `dashboard/notices.py` | Keeps the PC's recent notifications |
 | `dashboard/machine.py` | Apps, disks and updates for the System page |
 | `dashboard/network.py` | Traffic, latency and the speed test for the Network page |
@@ -277,7 +293,7 @@ until you delete those folders.
   brightness level, or "away", to the PC, never a picture.
 - The Network page contacts Cloudflare for your public address, once every 10 minutes while the
   page is open, and for the speed test only when you start it. The calendars are read from their
-  own links.
+  own links and servers, over https, and only read.
 - The dashboard keeps your last 40 notifications in memory to show them, and nowhere else.
 - Your tablet's serial number, passwords and pairing keys stay in `~/.config/omarchy-tablet`
   and `~/.config/sunshine-tablet`, outside this repo.

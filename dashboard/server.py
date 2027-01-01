@@ -385,6 +385,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             with open(f"{HERE}/index.html", "rb") as f:
                 return self.reply(200, "text/html; charset=utf-8", f.read())
+        if path == "/sw.js":
+            with open(f"{HERE}/sw.js", "rb") as f:
+                return self.reply(200, "text/javascript", f.read())
         if path == "/state":
             return self.reply(200, body=json.dumps(state()).encode())
         if path == "/tablet":

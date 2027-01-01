@@ -9,6 +9,7 @@ companion for your PC.
 - **Dashboard:** clock, calendar, weather, PC stats, media, volume, workspaces and app
   buttons, in the colors of the current Omarchy theme.
 - **Webcam:** the tablet's front or back camera, as a normal webcam on the PC.
+- **Power button:** turn the PC on from the tablet when it is off.
 - **Bar widget:** switch between monitor and dashboard, and see the battery and webcam.
 
 ![The bar widget's card](card.png)
@@ -19,6 +20,7 @@ The tablet shows the dashboard until you switch it to monitor mode.
 Monitor    Hyprland headless output ─▶ Sunshine ─▶ Wi-Fi ─▶ Moonlight on the tablet
 Dashboard  dashboard/server.py ◀─▶ USB (adb reverse) ◀─▶ Chrome on the tablet
 Webcam     tablet camera ─▶ Chrome's live encoder ─▶ USB ─▶ ffmpeg ─▶ /dev/video10
+Power on   dashboard's offline copy ─▶ helper on the tablet ─▶ Wi-Fi ─▶ Wake-on-LAN
 ```
 
 Built and tested on a Lenovo Tab P10 (TB-X705L, Android 8.1, 1920x1200) with an AMD processor
@@ -32,6 +34,7 @@ and an NVIDIA graphics card. Other setups should work, but expect to adjust the 
 | Dashboard | | Chrome |
 | Monitor | [Sunshine](https://github.com/LizardByte/Sunshine) | [Moonlight](https://github.com/moonlight-stream/moonlight-android), the same network as the PC |
 | Webcam | `ffmpeg`, `v4l2loopback` | Chrome with camera access |
+| Turning the PC on | `go` to build the helper, a wired network card with Wake-on-LAN | Wi-Fi on the same network |
 
 The setup installs the PC packages, except Sunshine. The dashboard reads the temperature of AMD
 and Intel processors, and shows graphics card stats for NVIDIA only.
@@ -79,6 +82,19 @@ This runs a second Sunshine next to your normal one, with its own port, pairings
 Tap **Camera** on the dashboard and allow the camera when Chrome asks. The webcam appears as
 **Tablet Camera** while it is on.
 
+### Set up turning the PC on
+
+Setup asks whether the tablet may turn the PC on. To say yes later, run `install.sh --wake`. It
+builds a small helper that runs on the tablet, and turns on Wake-on-LAN for the PC's wired
+connection in NetworkManager.
+
+Your BIOS has to allow it too. Look for **Wake on LAN** (on) and **ErP** (off), usually among the
+power settings. An encrypted disk still asks for its password on the PC.
+
+The helper stops when the tablet restarts, and when Android restarts USB debugging, which can
+happen after you change the tablet's USB mode. The button is then missing until the PC has seen
+the tablet again.
+
 ## Use
 
 Click the tablet icon in the bar for the card, or right-click it to switch modes at once. The bar
@@ -92,6 +108,8 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 
 - The monitor uses Wi-Fi, so it keeps working when the tablet is unplugged. The dashboard and
   webcam need the cable.
+- Leaving monitor mode moves the tablet's windows to the screen closest to it.
+- While the PC is off, the dashboard shows a button to turn it on.
 - The webcam stops in monitor mode, because it runs inside the dashboard page.
 - The camera slows down in a dim room. More light gives a smoother picture.
 - Monitor mode keeps the graphics card awake, about 25 W on an RTX 4070 SUPER.
@@ -102,6 +120,8 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 |---|---|
 | `dashboard/index.html` | How the dashboard looks and behaves |
 | `dashboard/server.py` | PC stats, and the commands behind the buttons (`APPS`, `COMMANDS`) |
+| `dashboard/sw.js` | Keeps a copy of the dashboard on the tablet for when the PC is off |
+| `helper/main.go` | The tablet's helper that turns the PC on |
 | `bin/tablet-monitor` | Switching between monitor and dashboard |
 | `plugin/BarWidget.qml` | The bar icon and its card |
 | `plugin/i18n/` | The widget's text, one file per language |
@@ -118,6 +138,7 @@ omarchy plugin enable io.github.ramous19.tablet
 | After changing | Run |
 |---|---|
 | `index.html` | `tablet-monitor dashboard` |
+| `helper/main.go` | `install.sh --wake` |
 | `server.py` | `systemctl --user restart desk-dashboard` |
 | anything in `plugin/` | `omarchy restart shell` |
 
@@ -125,12 +146,16 @@ omarchy plugin enable io.github.ramous19.tablet
 
 ```bash
 tablet-monitor off
+adb shell 'pkill desk-helper; rm -f /data/local/tmp/desk-helper'
 systemctl --user disable --now desk-dashboard
 rm ~/.local/bin/tablet-monitor ~/.local/share/desk-dashboard
 rm ~/.config/systemd/user/{desk-dashboard,sunshine-tablet}.service
 omarchy plugin remove io.github.ramous19.tablet
 sudo rm /etc/modprobe.d/tablet-camera.conf /etc/modules-load.d/tablet-camera.conf
 ```
+
+If you let the tablet turn the PC on, also delete `~/.local/share/omarchy-tablet` and run
+`nmcli connection modify "<your wired connection>" 802-3-ethernet.wake-on-lan default`.
 
 Your settings and pairings stay in `~/.config/omarchy-tablet` and `~/.config/sunshine-tablet`
 until you delete those folders.
@@ -139,6 +164,8 @@ until you delete those folders.
 
 - The dashboard listens on `127.0.0.1` only, and refuses requests from other websites.
 - Buttons can only run the commands listed in `server.py`.
+- The helper on the tablet accepts requests from the dashboard only. It can check whether the PC is
+  on and send the signal that turns it on, nothing else.
 - The bar widget asks the dashboard for its status only while its card is open.
 - Your tablet's serial number, passwords and pairing keys stay in `~/.config/omarchy-tablet`
   and `~/.config/sunshine-tablet`, outside this repo.

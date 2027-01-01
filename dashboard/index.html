@@ -19,9 +19,17 @@ body {
   background: var(--background); color: var(--foreground); font: 16px Desk, monospace;
   display: grid; gap: 14px; padding: 16px;
   grid-template-columns: 1.15fr 1.1fr .9fr; grid-template-rows: 1fr auto auto;
-  transition: opacity .6s;
 }
-body.offline { opacity: .35; }
+body > * { transition: opacity .6s; }
+body.stale > :not(#offline) { opacity: .35; }
+body.offline > :not(#offline) { opacity: .08; }
+#offline { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
+body.offline #offline { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; }
+#offline h1 { font-size: 44px; color: var(--bright_foreground); }
+#offline p { min-height: 3em; max-width: 620px; font-size: 20px; line-height: 1.5; }
+#wake { height: 110px; padding: 0 44px; font-size: 28px; font-weight: bold; background: var(--accent); color: var(--background); }
+#wake b { margin-right: 16px; font-size: 36px; vertical-align: middle; }
+#wake:disabled { background: var(--selection); color: var(--dark_foreground); }
 .card { background: var(--lighter_background); border-radius: 14px; padding: 20px; min-width: 0; min-height: 0; }
 .label { color: var(--dark_foreground); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
 button {
@@ -164,6 +172,12 @@ button:active { transform: scale(.95); background: var(--selection); }
   <button data-do="monitor" id="monitor"><b>&#xF0379;</b>Monitor</button>
 </nav>
 
+<div id="offline">
+  <h1></h1>
+  <button id="wake"><b>&#xF0425;</b><span></span></button>
+  <p></p>
+</div>
+
 <script>
 const $ = s => document.querySelector(s);
 const icon = n => String.fromCodePoint(n);
@@ -277,19 +291,69 @@ function render(s) {
   }
 }
 
+// A sleeping PC can leave a request hanging, so every request gets a time limit.
+async function getJson(url, options) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 5000);
+  try {
+    const r = await fetch(url, { ...options, signal: stop.signal });
+    if (!r.ok) throw new Error(`${url}: ${r.status}`);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// The helper runs on the tablet itself, so it answers while the PC is off.
+const helper = (path, options) => getJson(`http://localhost:8778${path}`, options);
+const WAKE_WAIT = 120000;
+let failures = 0, wokenAt = 0;
+
+async function showOffline() {
+  let pc = null;
+  try { pc = await helper("/pc"); } catch (e) {}
+  if (!failures) return;
+  const waiting = wokenAt && Date.now() - wokenAt < WAKE_WAIT;
+  const [title, note] =
+    !pc ? ["Can't reach the PC", "Check that it is on and the USB cable is plugged in."]
+    : pc.on ? (wokenAt ? ["PC is starting", "The dashboard comes back when it has started."]
+      : ["Not connected", "The PC is on. Check the USB cable."])
+    : waiting ? ["Turning on the PC…", "If its disk is encrypted, type the password on the PC to continue."]
+    : ["PC is off", wokenAt ? "The PC didn't answer. If it stays off, Wake-on-LAN may be turned off in its BIOS." : ""];
+  setText($("#offline h1"), title);
+  setText($("#offline p"), note);
+  setText($("#wake span"), waiting ? "Turning on…" : "Turn on PC");
+  $("#wake").disabled = !!waiting;
+  $("#wake").style.display = pc && !pc.on ? "" : "none";
+  document.body.classList.add("offline");
+}
+
+$("#wake").addEventListener("click", async () => {
+  try {
+    await helper("/wake", { method: "POST" });
+    wokenAt = Date.now();
+  } catch (e) {
+    setText($("#offline p"), "The tablet couldn't send the wake signal. Check its Wi-Fi.");
+    return;
+  }
+  showOffline();
+});
+
 let busy = false;
 async function refresh() {
   if (busy || document.hidden) return;
   busy = true;
   try {
-    const r = await fetch("/state");
-    render(await r.json());
-    document.body.classList.remove("offline");
+    render(await getJson("/state"));
+    failures = wokenAt = 0;
+    document.body.classList.remove("stale", "offline");
   } catch (e) {
-    document.body.classList.add("offline");
+    document.body.classList.add("stale");
+    // Restarting the dashboard service takes a moment, which is not worth a message.
+    if (++failures >= 3) await showOffline();
   }
   busy = false;
 }
+if (navigator.serviceWorker) navigator.serviceWorker.register("/sw.js").catch(e => console.error("offline copy:", e));
 setInterval(refresh, 2000); refresh();
 document.addEventListener("visibilitychange", refresh);
 

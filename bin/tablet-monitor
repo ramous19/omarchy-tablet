@@ -11,6 +11,7 @@ output=TABLET
 service=sunshine-tablet.service
 state=~/.config/sunshine-tablet/state.json
 dashboard_port=8777
+helper=~/.local/share/omarchy-tablet/desk-helper
 
 tablet() { timeout 15 adb shell "$@" </dev/null; }
 connected() { [[ $(timeout 10 adb get-state 2>/dev/null) == device ]]; }
@@ -38,6 +39,37 @@ show_dashboard() {
   tablet "input tap 400 560" >/dev/null
 }
 
+# Starts the program on the tablet that can turn this PC back on. It outlives the USB connection.
+start_helper() {
+  [[ -x $helper ]] || return 0
+  local nic pc broadcast
+  nic=$(ip -j -4 route show default | jq -r '.[0].dev // empty')
+  [[ -n $nic && ! -e /sys/class/net/$nic/wireless ]] || return 0
+  read -r pc broadcast < <(ip -j -4 addr show dev "$nic" | jq -r '.[0].addr_info[0] | "\(.local) \(.broadcast)"')
+  tablet "pkill desk-helper"
+  timeout 20 adb push "$helper" /data/local/tmp/desk-helper >/dev/null || return 1
+  tablet "chmod 755 /data/local/tmp/desk-helper; setsid /data/local/tmp/desk-helper $(<"/sys/class/net/$nic/address") $pc $broadcast:9 >/dev/null 2>&1 </dev/null &"
+}
+
+# Removing a screen leaves its windows on hidden workspaces of another one. Move them to the
+# workspace in view on the closest screen instead, out of full screen so they don't cover it.
+bring_windows_back() {
+  local workspace window
+  workspace=$(hyprctl monitors -j | jq -r --arg output "$output" '
+    def center: [.x + .width / .scale / 2, .y + .height / .scale / 2];
+    (.[] | select(.name == $output) | center) as [$x, $y]
+    | map(select(.name != $output))
+    | min_by(center as [$a, $b] | pow($a - $x; 2) + pow($b - $y; 2))
+    | .activeWorkspace.id // empty')
+  [[ -n $workspace ]] || return 0
+  hyprctl clients -j | jq -r --argjson id "$(hyprctl monitors -j | jq --arg output "$output" '.[] | select(.name == $output) | .id')" \
+    '.[] | select(.monitor == $id and .workspace.id > 0) | .address' |
+    while read -r window; do
+      hyprctl dispatch "hl.dsp.window.fullscreen_state({ internal = 0, client = 0, window = \"address:$window\" })" >/dev/null
+      hyprctl dispatch "hl.dsp.window.move({ workspace = \"$workspace\", follow = false, window = \"address:$window\" })" >/dev/null
+    done
+}
+
 monitor_on() {
   if ! has_output; then
     hyprctl output create headless "$output" >/dev/null
@@ -60,7 +92,10 @@ monitor_on() {
 monitor_off() {
   connected && tablet "am force-stop com.limelight" >/dev/null
   systemctl --user stop "$service"
-  has_output && hyprctl output remove "$output" >/dev/null
+  if has_output; then
+    bring_windows_back
+    hyprctl output remove "$output" >/dev/null
+  fi
   echo "Tablet monitor is off"
   connected && show_dashboard
   return 0
@@ -71,7 +106,7 @@ case ${1:-toggle} in
   off) monitor_off ;;
   toggle) if has_output; then monitor_off; else monitor_on; fi ;;
   dashboard) show_dashboard ;;
-  plugged) if has_output; then show_monitor; else show_dashboard; fi ;;
+  plugged) start_helper; if has_output; then show_monitor; else show_dashboard; fi ;;
   status) if has_output; then echo on; else echo off; fi ;;
   *) echo "Usage: tablet-monitor on|off|toggle|status|dashboard|plugged" >&2; exit 2 ;;
 esac

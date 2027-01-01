@@ -62,6 +62,7 @@ DESKTOP_DIRS = [f"{HOME}/.local/share/applications", "/var/lib/flatpak/exports/s
                 "/usr/share/applications"]
 ICON_SIZES = ["scalable", "256x256", "512x512", "128x128", "96x96", "64x64", "48x48"]
 PLAYER = "org.mpris.MediaPlayer2.Player"
+PLAYER_PREFIX = "org.mpris.MediaPlayer2."
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 
 
@@ -318,11 +319,21 @@ def dbus(dest, path, iface, method, args=None):
     return bus.call_sync(dest, path, iface, method, args, None, Gio.DBusCallFlags.NONE, 1500, None).unpack()
 
 
+def media_controls(name, props):
+    # Shairport advertises transport controls even when it can't control the sender.
+    if name[len(PLAYER_PREFIX):].split(".")[0].lower() == "shairportsync" or not props.get("CanControl"):
+        return {}
+    toggle = ("CanPause", "Pause") if props["PlaybackStatus"] == "Playing" else ("CanPlay", "Play")
+    return {action: method for action, (flag, method) in (
+        ("PlayPause", toggle), ("Next", ("CanGoNext", "Next")), ("Previous", ("CanGoPrevious", "Previous"))
+    ) if props.get(flag)}
+
+
 def player():
     names = dbus("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames")[0]
-    best = None
+    best, best_rank = None, (False, False)
     for name in names:
-        if not name.startswith("org.mpris.MediaPlayer2."):
+        if not name.startswith(PLAYER_PREFIX):
             continue
         try:
             props = dbus(name, "/org/mpris/MediaPlayer2", "org.freedesktop.DBus.Properties",
@@ -330,10 +341,13 @@ def player():
         except GLib.Error:
             continue
         status = props.get("PlaybackStatus")
-        if status == "Playing":
+        if status not in ("Playing", "Paused"):
+            continue
+        rank = (status == "Playing", bool(media_controls(name, props)))
+        if rank == (True, True):
             return name, props
-        if status == "Paused" and not best:
-            best = name, props
+        if not best or rank > best_rank:
+            best, best_rank = (name, props), rank
     return best
 
 
@@ -353,7 +367,9 @@ def media():
         art = ""
     artist = meta.get("xesam:artist") or []
     return {
+        "player": name,
         "playing": props["PlaybackStatus"] == "Playing",
+        "controls": list(media_controls(name, props)),
         "title": meta.get("xesam:title") or name.split(".")[3].capitalize(),
         "artist": ", ".join(artist) if isinstance(artist, list) else str(artist),
         "art": art,
@@ -484,10 +500,15 @@ def act(name, arg):
         out(["pactl", "set-default-source", arg])
     elif name == "workspace" and type(arg) is int and 1 <= arg <= 10:
         out(["hyprctl", "dispatch", f"o.workspaces.focus({arg})"])
-    elif name == "media" and arg in ("PlayPause", "Next", "Previous"):
+    elif name == "media" and isinstance(arg, list) and len(arg) == 2 and all(isinstance(x, str) for x in arg):
+        player_name, action = arg
         found = player()
-        if found:
-            dbus(found[0], "/org/mpris/MediaPlayer2", PLAYER, arg)
+        if not found or found[0] != player_name:
+            return False
+        method = media_controls(*found).get(action)
+        if not method:
+            return False
+        dbus(player_name, "/org/mpris/MediaPlayer2", PLAYER, method)
     else:
         return False
     return True

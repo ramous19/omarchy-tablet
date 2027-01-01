@@ -94,9 +94,10 @@ connection in NetworkManager.
 Your BIOS has to allow it too. Look for **Wake on LAN** (on) and **ErP** (off), usually among the
 power settings. An encrypted disk still asks for its password on the PC.
 
-The helper stops when the tablet restarts, and when Android restarts USB debugging, which can
-happen after you change the tablet's USB mode. The button is then missing until the PC has seen
-the tablet again.
+On a tablet rooted with Magisk (with **Shell** allowed under Superuser), the helper starts by
+itself whenever the tablet restarts. Without root it stops when the tablet restarts, and when
+Android restarts USB debugging, which can happen after you change the tablet's USB mode. The
+button is then missing until the PC has seen the tablet again.
 
 ### Set up a charge limit (optional, needs root)
 
@@ -149,6 +150,7 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 | `dashboard/sw.js` | Keeps a copy of the dashboard on the tablet for when the PC is off |
 | `helper/main.go` | The tablet's helper that turns the PC on |
 | `tablet/charge-limit.sh` | The rooted tablet's boot script that stops charging at the limit |
+| `tablet/desk-helper.sh` | The rooted tablet's boot script that starts the helper |
 | `bin/tablet-monitor` | Switching between monitor and dashboard |
 | `plugin/BarWidget.qml` | The bar icon and its card |
 | `plugin/i18n/` | The widget's text, one file per language |
@@ -173,6 +175,7 @@ omarchy plugin enable io.github.ramous19.tablet
 
 ```bash
 tablet-monitor off
+adb shell "su -c 'pkill -x desk-helper; rm -f /data/adb/service.d/desk-helper.sh /data/adb/desk-helper.conf'"  # rooted tablet
 adb shell 'pkill desk-helper; rm -f /data/local/tmp/desk-helper'
 systemctl --user disable --now desk-dashboard
 rm ~/.local/bin/tablet-monitor ~/.local/share/desk-dashboard

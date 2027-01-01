@@ -39,16 +39,31 @@ show_dashboard() {
   tablet "input tap 400 560" >/dev/null
 }
 
-# Starts the program on the tablet that can turn this PC back on. It outlives the USB connection.
+rooted() { [[ $(tablet "su -c id" 2>/dev/null) == *uid=0* ]]; }
+
+# Starts the program on the tablet that can turn this PC back on. It outlives the USB connection,
+# and on a rooted tablet it also starts again by itself whenever the tablet restarts.
 start_helper() {
   [[ -x $helper ]] || return 0
-  local nic pc broadcast
+  local nic pc broadcast mac script
   nic=$(ip -j -4 route show default | jq -r '.[0].dev // empty')
   [[ -n $nic && ! -e /sys/class/net/$nic/wireless ]] || return 0
   read -r pc broadcast < <(ip -j -4 addr show dev "$nic" | jq -r '.[0].addr_info[0] | "\(.local) \(.broadcast)"')
-  tablet "pkill desk-helper"
-  timeout 20 adb push "$helper" /data/local/tmp/desk-helper >/dev/null || return 1
-  tablet "chmod 755 /data/local/tmp/desk-helper; setsid /data/local/tmp/desk-helper $(<"/sys/class/net/$nic/address") $pc $broadcast:9 >/dev/null 2>&1 </dev/null &"
+  mac=$(<"/sys/class/net/$nic/address")
+  tablet "pkill -x desk-helper 2>/dev/null"
+  timeout 20 adb push "$helper" /data/local/tmp/desk-helper &>/dev/null || return 1
+  tablet "chmod 755 /data/local/tmp/desk-helper"
+  if rooted; then
+    script=$(dirname "$(readlink -f "$0")")/../tablet/desk-helper.sh
+    timeout 20 adb push "$script" /data/local/tmp/desk-helper.sh &>/dev/null || return 1
+    tablet "su -c 'mkdir -p /data/adb/service.d &&
+      mv /data/local/tmp/desk-helper.sh /data/adb/service.d/desk-helper.sh &&
+      chown 0:0 /data/adb/service.d/desk-helper.sh && chmod 755 /data/adb/service.d/desk-helper.sh &&
+      printf \"MAC=$mac\nPC=$pc\nBROADCAST=$broadcast:9\n\" > /data/adb/desk-helper.conf &&
+      (setsid sh /data/adb/service.d/desk-helper.sh >/dev/null 2>&1 </dev/null &)'"
+  else
+    tablet "setsid /data/local/tmp/desk-helper $mac $pc $broadcast:9 >/dev/null 2>&1 </dev/null &"
+  fi
 }
 
 # Removing a screen leaves its windows on hidden workspaces of another one. Move them to the

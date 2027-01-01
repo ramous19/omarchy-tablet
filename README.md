@@ -98,6 +98,21 @@ The helper stops when the tablet restarts, and when Android restarts USB debuggi
 happen after you change the tablet's USB mode. The button is then missing until the PC has seen
 the tablet again.
 
+### Set up a charge limit (optional, needs root)
+
+A tablet that lives on the charger wears its battery out at 100%. On a tablet rooted with
+[Magisk](https://github.com/topjohnwu/Magisk), allow **Shell** under Superuser (the **+** button)
+in the Magisk app, then run:
+
+```bash
+tablet-monitor charge-limit 80 75
+```
+
+Charging stops at 80% and starts again at 75%, also after a restart. The tablet keeps running on
+USB power meanwhile, so a full battery only comes down to 80% when it runs unplugged for a while.
+Run it again with other numbers to change them. It works on tablets whose charger exposes
+`battery_charging_enabled` or `charging_enabled`, as Qualcomm ones do.
+
 ## Use
 
 Click the tablet icon in the bar for the card, or right-click it to switch modes at once. The bar
@@ -108,6 +123,7 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 | `tablet-monitor toggle` | Switch between monitor and dashboard |
 | `tablet-monitor on` / `off` | Go to one of them |
 | `tablet-monitor status` | Say whether the monitor is on |
+| `tablet-monitor charge-limit 80 75` | Keep the battery between 75% and 80% (rooted tablets) |
 
 - The monitor uses Wi-Fi, so it keeps working when the tablet is unplugged. The dashboard and
   webcam need the cable.
@@ -132,6 +148,7 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 | `dashboard/server.py` | PC stats, and the commands behind the buttons (`APPS`, `COMMANDS`) |
 | `dashboard/sw.js` | Keeps a copy of the dashboard on the tablet for when the PC is off |
 | `helper/main.go` | The tablet's helper that turns the PC on |
+| `tablet/charge-limit.sh` | The rooted tablet's boot script that stops charging at the limit |
 | `bin/tablet-monitor` | Switching between monitor and dashboard |
 | `plugin/BarWidget.qml` | The bar icon and its card |
 | `plugin/i18n/` | The widget's text, one file per language |
@@ -166,6 +183,10 @@ sudo rm /etc/modprobe.d/tablet-camera.conf /etc/modules-load.d/tablet-camera.con
 
 If you let the tablet turn the PC on, also delete `~/.local/share/omarchy-tablet` and run
 `nmcli connection modify "<your wired connection>" 802-3-ethernet.wake-on-lan default`.
+
+If you set a charge limit, remove it with
+`adb shell "su -c 'rm /data/adb/service.d/charge-limit.sh /data/adb/charge-limit.*'"` and restart
+the tablet.
 
 Your settings and pairings stay in `~/.config/omarchy-tablet` and `~/.config/sunshine-tablet`
 until you delete those folders.

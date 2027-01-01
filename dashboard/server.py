@@ -498,6 +498,8 @@ def act(name, arg):
         out(["pactl", "set-default-sink", arg])
     elif name == "input" and any(i["name"] == arg for i in mixer()["inputs"]):
         out(["pactl", "set-default-source", arg])
+    elif name == "brightness" and type(arg) is int and 10 <= arg <= 255:
+        out(["adb", "shell", f"settings put system screen_brightness_mode 0; settings put system screen_brightness {arg}"])
     elif name == "workspace" and type(arg) is int and 1 <= arg <= 10:
         out(["hyprctl", "dispatch", f"o.workspaces.focus({arg})"])
     elif name == "media" and isinstance(arg, list) and len(arg) == 2 and all(isinstance(x, str) for x in arg):

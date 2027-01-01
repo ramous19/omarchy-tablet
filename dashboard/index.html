@@ -759,6 +759,7 @@ async function showOffline() {
   $("#wake").disabled = !!waiting;
   $("#wake").style.display = pc && !pc.on && !restarting ? "" : "none";
   document.body.classList.add("offline");
+  keepAwake(false);
 }
 
 $("#wake").addEventListener("click", async () => {
@@ -780,6 +781,7 @@ async function refresh() {
     render(await getJson("/state"));
     failures = wokenAt = 0;
     document.body.classList.remove("stale", "offline");
+    keepAwake(true);
   } catch (e) {
     document.body.classList.add("stale");
     // Restarting the dashboard service takes a moment, which is not worth a message.
@@ -862,6 +864,8 @@ async function startFeed(stream, onend) {
 }
 
 async function cameraOn() {
+  // The light meter may be holding the camera for a moment.
+  if (light.stream) light.stream.getTracks().forEach(t => t.stop());
   try {
     const stream = camera.stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: camera.facing }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
@@ -901,6 +905,76 @@ $("#flip").addEventListener("click", async () => {
   cameraOn();
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden && camera.stream) cameraOff(); });
+
+// While the PC is on, the screen stays on, at a brightness that follows the room's light.
+let wakeLock = null;
+function keepAwake(on) {
+  if (!navigator.wakeLock) return;
+  if (on && !wakeLock && !document.hidden) {
+    const request = wakeLock = navigator.wakeLock.request("screen");
+    const lost = () => { if (wakeLock === request) wakeLock = null; };
+    request.then(lock => lock.addEventListener("release", lost), lost);
+  } else if (!on && wakeLock) {
+    wakeLock.then(lock => lock.release(), () => {});
+    wakeLock = null;
+  }
+}
+
+// The tablet has no light sensor, so the front camera looks at the room once a minute. It
+// adjusts its exposure, but runs out of range in a dim room, where the picture comes out darker.
+// Only the brightness level leaves the tablet, never a picture.
+const LIGHT = { dark: 20, bright: 60, dim: 40, full: 255, every: 60000 };
+const light = { level: null, sent: null, busy: false, stream: null };
+const pause = ms => new Promise(done => setTimeout(done, ms));
+
+function pictureLevel(video, canvas) {
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  let sum = 0;
+  for (let i = 0; i < pixels.length; i += 4) sum += 0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2];
+  return sum / (pixels.length / 4);
+}
+
+async function measureLight() {
+  if (light.busy || document.hidden || document.body.classList.contains("offline")) return;
+  // The back camera sees a different part of the room.
+  if (camera.stream && camera.facing !== "user") return;
+  light.busy = true;
+  try {
+    const video = document.createElement("video"), canvas = document.createElement("canvas");
+    video.muted = true;
+    canvas.width = 80;
+    canvas.height = 60;
+    video.srcObject = camera.stream || (light.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user", width: { ideal: 160 }, height: { ideal: 120 } },
+    }));
+    await video.play();
+    // The exposure takes a moment to settle after the camera starts.
+    const readings = [];
+    for (let i = 0; i < 5; i++) {
+      await pause(i ? 250 : 1500);
+      readings.push(pictureLevel(video, canvas));
+    }
+    const reading = readings.sort((a, b) => a - b)[2];
+    // Someone walking past shouldn't swing the brightness, so each reading counts for half.
+    light.level = light.level === null ? reading : (light.level + reading) / 2;
+    const room = Math.min(1, Math.max(0, (light.level - LIGHT.dark) / (LIGHT.bright - LIGHT.dark)));
+    const brightness = Math.round(LIGHT.dim + room * (LIGHT.full - LIGHT.dim));
+    if (light.sent === null || Math.abs(brightness - light.sent) >= 10) {
+      light.sent = brightness;
+      await send("brightness", brightness);
+    }
+  } catch (e) {
+    console.error("light:", e.message);
+  } finally {
+    if (light.stream) light.stream.getTracks().forEach(t => t.stop());
+    light.stream = null;
+    light.busy = false;
+  }
+}
+setInterval(measureLight, LIGHT.every);
+setTimeout(measureLight, 3000);
 </script>
 </body>
 </html>

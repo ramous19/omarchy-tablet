@@ -137,6 +137,11 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
   Suspend, Log out, Reboot and Shut down need a press held for a second, so a brush can't trigger
   them.
 - While the PC is off, the dashboard shows a button to turn it on.
+- While the PC is on, the dashboard keeps the tablet's screen on. Once the PC is off, the screen
+  turns off after the tablet's usual timeout.
+- The tablet has no light sensor, so the dashboard checks the room's light with the front camera
+  once a minute and sets the screen brightness from it: full in a lit room, lower in a dim one.
+  The limits are `LIGHT` in `index.html`.
 - The webcam stops in monitor mode, because it runs inside the dashboard page.
 - The camera slows down in a dim room. More light gives a smoother picture.
 - Monitor mode keeps the graphics card awake, about 25 W on an RTX 4070 SUPER.
@@ -201,6 +206,8 @@ until you delete those folders.
 - The helper on the tablet accepts requests from the dashboard only. It can check whether the PC is
   on and send the signal that turns it on, nothing else.
 - The bar widget asks the dashboard for its status only while its card is open.
+- The light check reads the camera's picture on the tablet and sends only a brightness level to the
+  PC, never a picture.
 - Your tablet's serial number, passwords and pairing keys stay in `~/.config/omarchy-tablet`
   and `~/.config/sunshine-tablet`, outside this repo.
 

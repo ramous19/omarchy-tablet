@@ -17,12 +17,11 @@
 html, body { height: 100%; overflow: hidden; }
 body {
   background: var(--background); color: var(--foreground); font: 16px Desk, monospace;
-  display: grid; gap: 14px; padding: 16px;
-  grid-template-columns: 1.15fr 1.1fr .9fr; grid-template-rows: 1fr auto auto;
+  display: flex; gap: 14px; padding: 16px;
 }
-body > * { transition: opacity .6s; }
-body.stale > :not(#offline) { opacity: .35; }
-body.offline > :not(#offline) { opacity: .08; }
+#rail, #pages { transition: opacity .6s; }
+body.stale #rail, body.stale #pages { opacity: .35; }
+body.offline #rail, body.offline #pages { opacity: .08; }
 #offline { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; }
 body.offline #offline { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; text-align: center; }
 #offline h1 { font-size: 44px; color: var(--bright_foreground); }
@@ -32,6 +31,7 @@ body.offline #offline { display: flex; flex-direction: column; align-items: cent
 #wake:disabled { background: var(--selection); color: var(--dark_foreground); }
 .card { background: var(--lighter_background); border-radius: 14px; padding: 20px; min-width: 0; min-height: 0; }
 .label { color: var(--dark_foreground); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+.ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 button {
   font: inherit; color: var(--foreground); background: var(--lighter_background); border: 0;
   border-radius: 14px; transition: transform .08s, background .15s; touch-action: manipulation;
@@ -39,9 +39,28 @@ button {
 button:focus { outline: none; }
 button:active { transform: scale(.95); background: var(--selection); }
 
-#now { display: flex; flex-direction: column; justify-content: space-between; }
-#time { font-size: 120px; line-height: 1; color: var(--bright_foreground); letter-spacing: -.04em; }
-#time small { font-size: 40px; color: var(--dark_foreground); letter-spacing: 0; margin-left: 10px; }
+/* Rail and pages */
+#rail { flex: none; width: 104px; display: flex; flex-direction: column; gap: 14px; }
+#rail button { height: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 14px; position: relative; }
+#rail button b { font-weight: normal; font-size: 40px; line-height: 1; color: var(--dark_foreground); transition: color .15s; }
+#rail button.on { background: var(--selection); color: var(--bright_foreground); }
+#rail button.on b { color: var(--accent); }
+#rail button.on::before { content: ""; position: absolute; left: 0; top: 30px; bottom: 30px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent); }
+#rail .space { flex: 1; }
+#rail-time { text-align: center; font-size: 28px; font-weight: bold; color: var(--bright_foreground); }
+#rail-dots { display: flex; justify-content: center; gap: 8px; padding-bottom: 6px; }
+#rail-dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--muted); transition: width .2s, background .2s; }
+#rail-dots i.on { width: 22px; background: var(--accent); }
+#pages { flex: 1; min-width: 0; overflow: hidden; touch-action: none; }
+#strip { display: flex; gap: 32px; height: 100%; transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+#strip.dragging { transition: none; }
+.page { flex: none; width: 100%; height: 100%; min-height: 0; }
+
+/* Home */
+#home { display: grid; gap: 14px; grid-template-columns: 1.1fr 1.1fr .95fr; grid-template-rows: 1fr auto auto; }
+#now { display: flex; flex-direction: column; justify-content: space-between; position: relative; }
+#time { font-size: 104px; line-height: 1; color: var(--bright_foreground); letter-spacing: -.04em; }
+#time small { font-size: 36px; color: var(--dark_foreground); letter-spacing: 0; margin-left: 10px; }
 #date { font-size: 22px; margin-top: 12px; color: var(--accent); }
 #weather { display: flex; align-items: center; gap: 18px; min-height: 60px; }
 #weather .icon { font-size: 46px; width: 68px; color: var(--yellow); }
@@ -60,8 +79,8 @@ button:active { transform: scale(.95); background: var(--selection); }
 .ring .fill { stroke: var(--color); stroke-linecap: round; stroke-dasharray: 0 1000; transition: stroke-dasharray .8s, stroke .4s; }
 .ring .middle { position: absolute; left: 0; right: 0; top: 0; padding-top: 50%; line-height: 1; }
 .ring .middle > div { position: absolute; left: 0; right: 0; }
-.ring .value { font-size: 50px; letter-spacing: -.04em; margin-top: -38px; }
-.ring .value small { font-size: 26px; margin-left: 2px; }
+.ring .value { font-size: 48px; letter-spacing: -.04em; margin-top: -36px; }
+.ring .value small { font-size: 24px; margin-left: 2px; }
 .ring .name { font-size: 20px; margin-top: 20px; color: var(--color); }
 .ring .note { margin-top: 10px; font-size: 24px; }
 #stats.no-gpu .gpu { display: none; }
@@ -80,25 +99,41 @@ button:active { transform: scale(.95); background: var(--selection); }
 #net span:last-child { text-align: right; }
 #net b { color: var(--green); }
 
-#media { display: flex; flex-direction: column; gap: 14px; }
-#track { display: flex; gap: 16px; align-items: center; flex: 1; min-height: 0; }
-#art { width: 112px; height: 112px; flex: none; border-radius: 10px; background: var(--selection) center/cover;
-  display: grid; place-items: center; font-size: 46px; color: var(--muted); }
+#side { display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
+#media { flex: none; display: flex; flex-direction: column; gap: 18px; }
+#track { display: flex; gap: 18px; align-items: center; }
+#art { width: 124px; height: 124px; flex: none; border-radius: 10px; background: var(--selection) center/cover;
+  display: grid; place-items: center; font-size: 50px; color: var(--muted); }
 #meta { min-width: 0; }
-#title { font-size: 20px; line-height: 1.3; color: var(--bright_foreground); max-height: 2.6em; overflow: hidden; }
-#artist { margin-top: 6px; color: var(--dark_foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#title { font-size: 21px; line-height: 1.3; color: var(--bright_foreground); max-height: 2.6em; overflow: hidden; }
+#artist { margin-top: 6px; color: var(--dark_foreground); }
 #controls { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 10px; }
-#controls button { height: 60px; font-size: 30px; background: var(--selection); }
+#controls button { height: 64px; font-size: 30px; background: var(--selection); }
 #controls #play { background: var(--accent); color: var(--background); }
-#volume { display: flex; align-items: center; gap: 12px; }
-#volume button { width: 52px; height: 52px; font-size: 26px; background: var(--selection); flex: none; }
-#volume output { width: 42px; text-align: right; }
-#slider { flex: 1; height: 52px; position: relative; touch-action: none; }
-#slider::before { content: ""; position: absolute; left: 0; right: 0; top: 20px; height: 12px; border-radius: 6px; background: var(--selection); }
-#slider i { position: absolute; left: 0; top: 20px; height: 12px; border-radius: 6px; background: var(--accent); }
-#slider i::after { content: ""; position: absolute; right: -13px; top: -7px; width: 26px; height: 26px; border-radius: 50%; background: var(--bright_foreground); }
 
-#now { position: relative; }
+#sound { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+#sound .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+#sound .head .label { flex: none; }
+#sound-output { font-size: 15px; color: var(--foreground); min-width: 0; }
+#volume { display: flex; align-items: center; gap: 12px; }
+#volume button { width: 56px; height: 56px; font-size: 28px; background: var(--selection); flex: none; }
+#volume output { width: 42px; text-align: right; font-size: 20px; color: var(--bright_foreground); }
+#slider { flex: 1; height: 56px; position: relative; touch-action: none; }
+#slider::before { content: ""; position: absolute; left: 0; right: 0; top: 22px; height: 12px; border-radius: 6px; background: var(--selection); }
+#slider i { position: absolute; left: 0; top: 22px; height: 12px; border-radius: 6px; background: var(--accent); }
+#slider i::after { content: ""; position: absolute; right: -13px; top: -7px; width: 26px; height: 26px; border-radius: 50%; background: var(--bright_foreground); }
+#playing { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 10px; }
+#playing .app { display: flex; align-items: center; gap: 14px; font-size: 17px; }
+#playing .app .face { width: 36px; height: 36px; font-size: 28px; }
+#playing .app .name { flex: 1; min-width: 0; color: var(--bright_foreground); }
+#playing .app .level { color: var(--dark_foreground); }
+#playing .app.muted { opacity: .45; }
+#playing .none { color: var(--dark_foreground); font-size: 15px; }
+#open-mixer { flex: none; height: 62px; display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 17px; background: var(--selection); }
+#open-mixer b { font-weight: normal; font-size: 26px; color: var(--accent); }
+.face { flex: none; display: grid; place-items: center; color: var(--accent); line-height: 1; }
+.face img { width: 100%; height: 100%; object-fit: contain; }
+
 #preview { position: absolute; left: 0; right: 0; bottom: 0; top: 0; border-radius: 14px; overflow: hidden; background: #000; display: none; }
 #preview.live { display: block; }
 #preview video { width: 100%; height: 100%; object-fit: contain; }
@@ -120,57 +155,144 @@ button:active { transform: scale(.95); background: var(--selection); }
 #tools .ws.used b { color: var(--foreground); }
 #tools .ws.active { background: var(--selection); }
 #tools .ws.active b { color: var(--accent); }
+
+/* Audio */
+#audio { display: flex; flex-direction: column; gap: 14px; }
+#outputs { flex: none; display: flex; gap: 14px; }
+#outputs button { flex: 1 1 0; min-width: 0; height: 84px; display: flex; align-items: center; gap: 16px; padding: 0 24px; font-size: 18px; text-align: left; }
+#outputs button b { font-weight: normal; font-size: 32px; color: var(--dark_foreground); }
+#outputs button.on { background: var(--selection); color: var(--bright_foreground); box-shadow: inset 0 0 0 2px var(--accent); }
+#outputs button.on b { color: var(--accent); }
+#faders { flex: 1; min-height: 0; display: flex; gap: 14px; }
+#faders .sep { flex: none; width: 2px; margin: 24px 4px; border-radius: 1px; background: var(--selection); }
+.fader { flex: 1 1 0; max-width: 230px; min-width: 0; padding: 20px 14px 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; --color: var(--accent); }
+.fader .face { width: 72px; height: 72px; font-size: 56px; margin-bottom: 4px; }
+.fader .name { max-width: 100%; font-size: 19px; font-weight: bold; color: var(--bright_foreground); }
+.fader .detail { max-width: 100%; min-height: 1.3em; font-size: 14px; color: var(--dark_foreground); }
+.fader .value { font-size: 30px; font-weight: bold; color: var(--bright_foreground); }
+.fader .value small { font-size: 18px; color: var(--dark_foreground); margin-left: 2px; }
+.fader .track { flex: 1; width: 100%; min-height: 120px; position: relative; touch-action: none; }
+.fader .track::before { content: ""; position: absolute; left: 50%; margin-left: -10px; width: 20px; top: 20px; bottom: 20px; border-radius: 10px; background: var(--selection); }
+.fader .track i { position: absolute; left: 50%; margin-left: -10px; width: 20px; bottom: 20px; border-radius: 10px; background: var(--color); }
+.fader .track i::after { content: ""; position: absolute; left: -12px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: var(--bright_foreground); }
+.fader .mute { flex: none; width: 100%; height: 68px; font-size: 32px; background: var(--selection); }
+.fader.muted .face, .fader.muted .value, .fader.muted .track i { opacity: .4; }
+.fader.muted .mute { color: var(--red); }
+.fader.empty { justify-content: center; text-align: center; max-width: none; font-size: 18px; line-height: 1.5; color: var(--dark_foreground); background: none; box-shadow: inset 0 0 0 2px var(--selection); }
+.fader.empty b { display: block; font-weight: normal; font-size: 56px; color: var(--muted); margin-bottom: 12px; }
+
+/* Power */
+#power { display: grid; gap: 14px; grid-template-columns: repeat(4, 1fr); grid-template-rows: auto 1fr 1fr; }
+#power-info { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding: 22px 28px; }
+#uptime { margin-top: 6px; font-size: 28px; font-weight: bold; color: var(--bright_foreground); }
+#power-info .hint { display: flex; align-items: center; gap: 14px; font-size: 18px; color: var(--dark_foreground); }
+#power-info .hint b { font-weight: normal; font-size: 34px; color: var(--accent); }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; font-size: 24px; color: var(--bright_foreground); position: relative; overflow: hidden; }
+.tile > * { position: relative; }
+.tile b { font-weight: normal; font-size: 76px; line-height: 1; color: var(--accent); }
+.tile small { min-height: 1.3em; font-size: 15px; color: var(--dark_foreground); }
+.tile .fill { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--accent); opacity: .25; transform: scaleY(0); transform-origin: bottom; transition: transform .12s ease-out; }
+.tile.holding .fill { transform: scaleY(1); transition: transform 1.2s linear; }
+.tile.done .fill { transform: scaleY(1); opacity: .45; }
+.tile.done small { color: var(--bright_foreground); }
+.tile.danger b { color: var(--red); }
+.tile.danger .fill { background: var(--red); }
+.tile.unavailable { opacity: .35; pointer-events: none; }
+#shutdown { grid-column: span 2; }
+#power.no-firmware #firmware { display: none; }
+#power.no-firmware #reboot { grid-column: span 2; }
 </style>
 </head>
 <body>
-<section class="card" id="now">
-  <div><div id="time"></div><div id="date"></div></div>
-  <div id="calendar"></div>
-  <div id="weather"></div>
-  <div id="preview"><video muted playsinline></video><span class="live-tag">Webcam on</span><button id="flip">Flip camera</button></div>
-</section>
+<nav id="rail">
+  <button data-go="0" class="on"><b>&#xF02DC;</b>Home</button>
+  <button data-go="1"><b>&#xF066A;</b>Audio</button>
+  <button data-go="2"><b>&#xF0425;</b>Power</button>
+  <div class="space"></div>
+  <div id="rail-time"></div>
+  <div id="rail-dots"><i class="on"></i><i></i><i></i></div>
+</nav>
 
-<section class="card" id="stats">
-  <div id="rings"></div>
-  <div class="meter gpu" id="vram"></div>
-  <div class="meter cpu" id="mem"></div>
-  <div id="net"><span><b>&darr;</b> <span id="down"></span></span><span><b>&uarr;</b> <span id="up"></span></span></div>
-</section>
+<main id="pages"><div id="strip">
 
-<section class="card" id="media">
-  <div id="track"><div id="art"></div><div id="meta"><div id="title"></div><div id="artist"></div></div></div>
-  <div id="controls">
-    <button data-do="media" data-arg="Previous">&#xF04AE;</button>
-    <button data-do="media" data-arg="PlayPause" id="play"></button>
-    <button data-do="media" data-arg="Next">&#xF04AD;</button>
+<div class="page" id="home">
+  <section class="card" id="now">
+    <div><div id="time"></div><div id="date"></div></div>
+    <div id="calendar"></div>
+    <div id="weather"></div>
+    <div id="preview"><video muted playsinline></video><span class="live-tag">Webcam on</span><button id="flip">Flip camera</button></div>
+  </section>
+
+  <section class="card" id="stats">
+    <div id="rings"></div>
+    <div class="meter gpu" id="vram"></div>
+    <div class="meter cpu" id="mem"></div>
+    <div id="net"><span><b>&darr;</b> <span id="down"></span></span><span><b>&uarr;</b> <span id="up"></span></span></div>
+  </section>
+
+  <div id="side">
+    <section class="card" id="media">
+      <div id="track"><div id="art"></div><div id="meta"><div id="title"></div><div id="artist" class="ellipsis"></div></div></div>
+      <div id="controls">
+        <button data-do="media" data-arg="Previous">&#xF04AE;</button>
+        <button data-do="media" data-arg="PlayPause" id="play"></button>
+        <button data-do="media" data-arg="Next">&#xF04AD;</button>
+      </div>
+    </section>
+    <section class="card" id="sound">
+      <div class="head"><span class="label">Sound</span><span id="sound-output" class="ellipsis"></span></div>
+      <div id="volume"><button data-do="mute" id="mute"></button><div id="slider"><i></i></div><output></output></div>
+      <div id="playing"></div>
+      <button id="open-mixer" data-go="1"><b>&#xF066A;</b>Mixer</button>
+    </section>
   </div>
-  <div id="volume"><button data-do="mute" id="mute"></button><div id="slider"><i></i></div><output></output></div>
-</section>
 
-<nav class="row" id="apps">
-  <button data-do="app" data-arg="browser"><b>&#xF059F;</b>Browser</button>
-  <button data-do="app" data-arg="terminal"><b>&#xF018D;</b>Terminal</button>
-  <button data-do="app" data-arg="files"><b>&#xF024B;</b>Files</button>
-  <button data-do="app" data-arg="discord"><b>&#xF066F;</b>Discord</button>
-  <button data-do="app" data-arg="whatsapp"><b>&#xF05A3;</b>WhatsApp</button>
-  <button data-do="app" data-arg="youtube"><b>&#xF05C3;</b>YouTube</button>
-  <button data-do="app" data-arg="steam"><b>&#xF04D3;</b>Steam</button>
-  <button data-do="app" data-arg="copilot"><b>&#xF4B8;</b>Copilot</button>
-</nav>
+  <nav class="row" id="apps">
+    <button data-do="app" data-arg="browser"><b>&#xF059F;</b>Browser</button>
+    <button data-do="app" data-arg="terminal"><b>&#xF018D;</b>Terminal</button>
+    <button data-do="app" data-arg="files"><b>&#xF024B;</b>Files</button>
+    <button data-do="app" data-arg="discord"><b>&#xF066F;</b>Discord</button>
+    <button data-do="app" data-arg="whatsapp"><b>&#xF05A3;</b>WhatsApp</button>
+    <button data-do="app" data-arg="youtube"><b>&#xF05C3;</b>YouTube</button>
+    <button data-do="app" data-arg="steam"><b>&#xF04D3;</b>Steam</button>
+    <button data-do="app" data-arg="copilot"><b>&#xF4B8;</b>Copilot</button>
+  </nav>
 
-<nav class="row" id="tools">
-  <button class="ws" data-do="workspace" data-arg="1"><b>1</b></button>
-  <button class="ws" data-do="workspace" data-arg="2"><b>2</b></button>
-  <button class="ws" data-do="workspace" data-arg="3"><b>3</b></button>
-  <button class="ws" data-do="workspace" data-arg="4"><b>4</b></button>
-  <button class="ws" data-do="workspace" data-arg="5"><b>5</b></button>
-  <button data-do="mic" id="mic"><b></b>Mic</button>
-  <button id="camera"><b>&#xF05A0;</b><span>Camera</span></button>
-  <button data-do="night" id="night"><b>&#xF0594;</b>Night</button>
-  <button data-do="dnd"><b>&#xF009B;</b>Silence</button>
-  <button data-do="lock"><b>&#xF033E;</b>Lock</button>
-  <button data-do="monitor" id="monitor"><b>&#xF0379;</b>Monitor</button>
-</nav>
+  <nav class="row" id="tools">
+    <button class="ws" data-do="workspace" data-arg="1"><b>1</b></button>
+    <button class="ws" data-do="workspace" data-arg="2"><b>2</b></button>
+    <button class="ws" data-do="workspace" data-arg="3"><b>3</b></button>
+    <button class="ws" data-do="workspace" data-arg="4"><b>4</b></button>
+    <button class="ws" data-do="workspace" data-arg="5"><b>5</b></button>
+    <button data-do="mic" id="mic"><b></b>Mic</button>
+    <button id="camera"><b>&#xF05A0;</b><span>Camera</span></button>
+    <button data-do="night" id="night"><b>&#xF0594;</b>Night</button>
+    <button data-do="dnd"><b>&#xF009B;</b>Silence</button>
+    <button data-do="lock"><b>&#xF033E;</b>Lock</button>
+    <button data-do="monitor" id="monitor"><b>&#xF0379;</b>Monitor</button>
+  </nav>
+</div>
+
+<div class="page" id="audio">
+  <div id="outputs"></div>
+  <div id="faders"><div class="sep"></div><div class="card fader empty"><div><b>&#xF0387;</b>No apps are playing sound</div></div></div>
+</div>
+
+<div class="page" id="power">
+  <section class="card" id="power-info">
+    <div><div class="label">Uptime</div><div id="uptime"></div></div>
+    <div class="hint"><b>&#xF0D77;</b>Hold a button to confirm</div>
+  </section>
+  <button class="card tile" data-do="lock"><b>&#xF033E;</b>Lock<small>Tap</small></button>
+  <button class="card tile" data-do="screensaver"><b>&#xF1104;</b>Screensaver<small>Tap</small></button>
+  <button class="card tile" data-hold="suspend" id="suspend"><i class="fill"></i><b>&#xF04B2;</b>Suspend<small>Hold</small></button>
+  <button class="card tile" data-hold="logout"><i class="fill"></i><b>&#xF0343;</b>Log out<small>Hold</small></button>
+  <button class="card tile" data-hold="reboot" id="reboot"><i class="fill"></i><b>&#xF0709;</b>Reboot<small>Hold</small></button>
+  <button class="card tile" data-hold="firmware" id="firmware"><i class="fill"></i><b>&#xF061A;</b>Reboot to BIOS<small>Hold</small></button>
+  <button class="card tile danger" data-hold="shutdown" id="shutdown"><i class="fill"></i><b>&#xF0425;</b>Shut down<small>Hold</small></button>
+</div>
+
+</div></main>
 
 <div id="offline">
   <h1></h1>
@@ -182,10 +304,12 @@ button:active { transform: scale(.95); background: var(--selection); }
 const $ = s => document.querySelector(s);
 const icon = n => String.fromCodePoint(n);
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const pad = n => String(n).padStart(2, "0");
 
 function tick() {
-  const d = new Date(), pad = n => String(n).padStart(2, "0");
+  const d = new Date();
   $("#time").innerHTML = `${pad(d.getHours())}:${pad(d.getMinutes())}<small>${pad(d.getSeconds())}</small>`;
+  setText($("#rail-time"), `${pad(d.getHours())}:${pad(d.getMinutes())}`);
   setText($("#date"), d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }));
 }
 
@@ -202,6 +326,60 @@ function calendar() {
   $("#calendar").innerHTML = cells.join("");
 }
 setInterval(() => { tick(); calendar(); }, 1000); tick(); calendar();
+
+// Pages: the rail, or a sideways swipe anywhere except on a slider.
+const PAGES = ["home", "audio", "power"];
+const strip = $("#strip"), pages = $("#pages");
+let page = 0;
+
+function place(dx = 0) {
+  strip.style.transform = `translateX(${-page * (pages.clientWidth + 32) + dx}px)`;
+}
+
+function go(n) {
+  page = Math.max(0, Math.min(PAGES.length - 1, n));
+  strip.classList.remove("dragging");
+  place();
+  document.querySelectorAll("#rail [data-go]").forEach(b => b.classList.toggle("on", Number(b.dataset.go) === page));
+  document.querySelectorAll("#rail-dots i").forEach((d, i) => d.classList.toggle("on", i === page));
+  cancelHold();
+  if (PAGES[page] === "audio") refreshMixer();
+  if (PAGES[page] === "power") refreshPower();
+}
+window.addEventListener("resize", () => place());
+
+let swipe = null, swallowClick = 0;
+pages.addEventListener("pointerdown", e => {
+  if (!e.isPrimary || e.target.closest(".track, #slider")) return;
+  swipe = { x: e.clientX, y: e.clientY, at: Date.now(), moving: false };
+});
+document.addEventListener("pointermove", e => {
+  if (!swipe || !e.isPrimary) return;
+  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+  if (!swipe.moving) {
+    if (Math.abs(dx) < 24 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+    swipe.moving = true;
+    cancelHold();
+    strip.classList.add("dragging");
+  }
+  const edge = (page === 0 && dx > 0) || (page === PAGES.length - 1 && dx < 0);
+  place(edge ? dx / 4 : dx);
+});
+function endSwipe(e) {
+  const s = swipe;
+  swipe = null;
+  if (!s || !s.moving) return;
+  swallowClick = Date.now();
+  const dx = e.clientX - s.x, fast = Math.abs(dx) / (Date.now() - s.at) > 0.6;
+  go(Math.abs(dx) > pages.clientWidth * 0.18 || fast ? page - Math.sign(dx) : page);
+}
+document.addEventListener("pointerup", endSwipe);
+document.addEventListener("pointercancel", endSwipe);
+// A swipe that ends on a button must not press it.
+document.addEventListener("click", e => {
+  if (Date.now() - swallowClick < 400) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+document.addEventListener("contextmenu", e => e.preventDefault());
 
 const heat = (el, percent) => {
   el.classList.toggle("warm", percent > 75 && percent <= 90);
@@ -239,12 +417,209 @@ function meter(id, name) {
 const stats = { cpu: ring("cpu", "CPU"), gpu: ring("gpu", "GPU"), vram: meter("vram", "VRAM"), mem: meter("mem", "Memory") };
 const rate = b => b > 1048576 ? `${(b / 1048576).toFixed(1)} MB/s` : `${Math.round(b / 1024)} KB/s`;
 
-let dragging = false, volume = 0;
-function showVolume(v) {
-  volume = v;
-  $("#slider i").style.width = `calc((100% - 26px) * ${v / 100} + 13px)`;
-  setText($("#volume output"), String(v));
+const send = (name, arg) => fetch("/do", {
+  method: "POST", headers: { "X-Desk": "1", "Content-Type": "application/json" }, body: JSON.stringify({ name, arg }),
+}).catch(() => {});
+
+// A slider shows the level the finger sets, and ignores the PC's older reading for a moment after.
+function slider(el, vertical, onShow, onSet) {
+  const fill = el.querySelector("i"), s = { value: 0, down: false, busy: false, pending: null, release: null };
+  s.show = v => {
+    s.value = v;
+    fill.style[vertical ? "height" : "width"] = vertical
+      ? `calc((100% - 40px) * ${v / 100})` : `calc((100% - 26px) * ${v / 100} + 13px)`;
+    onShow(v);
+  };
+  s.set = v => { if (!s.busy) s.show(v); };
+  const drag = e => {
+    const box = el.getBoundingClientRect();
+    const f = vertical ? (box.bottom - 20 - e.clientY) / (box.height - 40) : (e.clientX - box.left - 13) / (box.width - 26);
+    s.show(Math.round(100 * Math.max(0, Math.min(1, f))));
+    if (!s.pending) s.pending = setTimeout(() => { s.pending = null; onSet(s.value); }, 60);
+  };
+  el.addEventListener("pointerdown", e => {
+    s.down = s.busy = true;
+    clearTimeout(s.release);
+    el.setPointerCapture(e.pointerId);
+    drag(e);
+  });
+  el.addEventListener("pointermove", e => { if (s.down) drag(e); });
+  for (const type of ["pointerup", "pointercancel"]) el.addEventListener(type, () => {
+    s.down = false;
+    s.release = setTimeout(() => { s.busy = false; }, 800);
+  });
+  return s;
 }
+
+const volume = slider($("#slider"), false, v => setText($("#volume output"), String(v)), v => send("volume", v));
+
+function face(el, app, glyph) {
+  const key = app && app.icon ? `/icon?${app.icon}` : "";
+  if (el.dataset.src === `${key} ${glyph}`) return;
+  el.dataset.src = `${key} ${glyph}`;
+  el.textContent = "";
+  if (key) {
+    const img = new Image();
+    img.src = key;
+    img.onerror = () => { el.textContent = icon(glyph); };
+    el.append(img);
+  } else {
+    el.textContent = icon(glyph);
+  }
+}
+
+function renderSound(m) {
+  const output = m.outputs.find(o => o.on);
+  setText($("#sound-output"), output ? output.label : "");
+  const list = $("#playing"), shown = m.apps.slice(0, 4);
+  const key = JSON.stringify(shown.map(a => [a.id, a.name, a.icon]));
+  if (list.dataset.key !== key) {
+    list.dataset.key = key;
+    list.textContent = "";
+    if (!shown.length) {
+      const none = document.createElement("div");
+      none.className = "none";
+      none.textContent = "No apps are playing sound";
+      list.append(none);
+    }
+    for (const a of shown) {
+      const row = document.createElement("div");
+      row.className = "app";
+      row.dataset.id = a.id;
+      row.innerHTML = `<span class="face"></span><span class="name ellipsis"></span><span class="level"></span>`;
+      face(row.querySelector(".face"), a, 0xF08C6);
+      row.querySelector(".name").textContent = a.name;
+      list.append(row);
+    }
+  }
+  for (const a of shown) {
+    const row = list.querySelector(`[data-id="${a.id}"]`);
+    setText(row.querySelector(".level"), `${a.level}%`);
+    row.classList.toggle("muted", a.muted);
+  }
+}
+
+// Audio page: one fader for the output, one for the mic, and one for each app playing sound.
+const faders = new Map();
+
+function fader(key, onSet, onMute) {
+  if (faders.has(key)) return faders.get(key);
+  const el = document.createElement("div");
+  el.className = "card fader";
+  el.innerHTML = `<div class="face"></div><div class="name ellipsis"></div><div class="detail ellipsis"></div>
+    <div class="value"><span></span><small>%</small></div><div class="track"><i></i></div><button class="mute"></button>`;
+  const f = { el, slider: slider(el.querySelector(".track"), true, v => setText(el.querySelector(".value span"), String(v)), onSet) };
+  el.querySelector(".mute").addEventListener("click", async () => { await send(...onMute()); setTimeout(refreshMixer, 150); });
+  faders.set(key, f);
+  return f;
+}
+
+function showFader(f, { name, detail, level, muted, app, glyph, mic }) {
+  face(f.el.querySelector(".face"), app, glyph);
+  setText(f.el.querySelector(".name"), name);
+  setText(f.el.querySelector(".detail"), detail);
+  f.el.classList.toggle("muted", muted);
+  setText(f.el.querySelector(".mute"), icon(mic ? (muted ? 0xF036D : 0xF036C) : muted ? 0xF0581 : 0xF057E));
+  f.slider.set(level);
+}
+
+function renderMixer(m) {
+  const outputs = $("#outputs"), key = JSON.stringify(m.outputs);
+  if (outputs.dataset.key !== key) {
+    outputs.dataset.key = key;
+    outputs.textContent = "";
+    for (const o of m.outputs) {
+      const b = document.createElement("button");
+      b.className = o.on ? "on" : "";
+      b.innerHTML = `<b></b><span class="ellipsis"></span>`;
+      b.querySelector("b").textContent = icon(/headset|headphone/i.test(o.label) ? 0xF02CB : /hdmi|displayport/i.test(o.label) ? 0xF0379 : 0xF04C3);
+      b.querySelector("span").textContent = o.label;
+      b.addEventListener("click", async () => { await send("output", o.name); setTimeout(refreshMixer, 200); });
+      outputs.append(b);
+    }
+  }
+
+  const box = $("#faders"), sep = box.querySelector(".sep"), empty = box.querySelector(".empty");
+  const output = m.outputs.find(o => o.on);
+  const master = fader("out", v => send("volume", v), () => ["mute"]);
+  const mic = fader("mic", v => send("mic-volume", v), () => ["mic"]);
+  if (!master.el.parentNode) box.insertBefore(master.el, sep);
+  if (!mic.el.parentNode) box.insertBefore(mic.el, sep);
+  showFader(master, { name: "Output", detail: output ? output.label : "", ...m.out, glyph: 0xF057E });
+  showFader(mic, { name: "Microphone", detail: "", ...m.mic, glyph: m.mic.muted ? 0xF036D : 0xF036C, mic: true });
+  volume.set(m.out.level);
+
+  const live = new Set();
+  for (const a of m.apps) {
+    const key = `app${a.id}`;
+    live.add(key);
+    const f = fader(key, v => send("app-volume", [a.id, v]), () => ["app-mute", a.id]);
+    if (!f.el.parentNode) box.insertBefore(f.el, empty);
+    showFader(f, { name: a.name, detail: a.detail, level: a.level, muted: a.muted, app: a, glyph: 0xF08C6 });
+  }
+  for (const [key, f] of faders) {
+    if (key.startsWith("app") && !live.has(key) && !f.slider.busy) {
+      f.el.remove();
+      faders.delete(key);
+    }
+  }
+  empty.style.display = m.apps.length ? "none" : "";
+}
+
+let mixerBusy = false;
+async function refreshMixer() {
+  if (mixerBusy || document.hidden || PAGES[page] !== "audio") return;
+  mixerBusy = true;
+  try { renderMixer(await getJson("/mixer")); } catch (e) {}
+  mixerBusy = false;
+}
+setInterval(refreshMixer, 1000);
+
+// Power page: lock and screensaver go on a tap, everything else needs a held press.
+const HOLD = 1200;
+let holding = null, leaving = null;
+
+function cancelHold() {
+  if (!holding) return;
+  clearTimeout(holding.timer);
+  holding.el.classList.remove("holding");
+  holding = null;
+}
+
+for (const el of document.querySelectorAll("[data-hold]")) {
+  const note = el.querySelector("small");
+  el.addEventListener("pointerdown", () => {
+    cancelHold();
+    el.classList.add("holding");
+    holding = { el, timer: setTimeout(async () => {
+      holding = null;
+      el.classList.remove("holding");
+      el.classList.add("done");
+      if (navigator.vibrate) navigator.vibrate(40);
+      setText(note, "Done");
+      leaving = { name: el.dataset.hold, at: Date.now() };
+      await send(el.dataset.hold);
+      setTimeout(() => { el.classList.remove("done"); setText(note, "Hold"); }, 3000);
+    }, HOLD) };
+  });
+  for (const type of ["pointerup", "pointerleave", "pointercancel"]) el.addEventListener(type, () => {
+    if (!holding || holding.el !== el) return;
+    cancelHold();
+    setText(note, "Keep holding");
+    setTimeout(() => { if (!el.classList.contains("done")) setText(note, "Hold"); }, 1500);
+  });
+}
+
+async function refreshPower() {
+  try {
+    const p = await getJson("/power"), [d, h, m] = p.uptime;
+    const parts = [d && `${d} day${d === 1 ? "" : "s"}`, h && `${h} hour${h === 1 ? "" : "s"}`, `${m} min`];
+    setText($("#uptime"), parts.filter(Boolean).join(", "));
+    $("#suspend").classList.toggle("unavailable", !p.suspend);
+    $("#power").classList.toggle("no-firmware", !p.firmware);
+  } catch (e) {}
+}
+setInterval(() => { if (PAGES[page] === "power" && !document.hidden) refreshPower(); }, 30000);
 
 function render(s) {
   for (const [k, v] of Object.entries(s.theme)) document.documentElement.style.setProperty(`--${k}`, v);
@@ -279,7 +654,7 @@ function render(s) {
     art.textContent = src ? "" : icon(0xF075A);
   }
 
-  if (!dragging) showVolume(s.audio.out.level);
+  volume.set(s.audio.out.level);
   setText($("#mute"), icon(s.audio.out.muted ? 0xF0581 : 0xF057E));
   setText($("#mic b"), icon(s.audio.mic.muted ? 0xF036D : 0xF036C));
   $("#mic").classList.toggle("alert", s.audio.mic.muted);
@@ -289,6 +664,7 @@ function render(s) {
     b.classList.toggle("active", !!s.ws && s.ws.active === n);
     b.classList.toggle("used", !!s.ws && s.ws.used.includes(n));
   }
+  if (s.mixer) renderSound(s.mixer);
 }
 
 // A sleeping PC can leave a request hanging, so every request gets a time limit.
@@ -305,7 +681,7 @@ async function getJson(url, options) {
 
 // The helper runs on the tablet itself, so it answers while the PC is off.
 const helper = (path, options) => getJson(`http://localhost:8778${path}`, options);
-const WAKE_WAIT = 120000;
+const WAKE_WAIT = 120000, LEAVE_WAIT = 180000;
 let failures = 0, wokenAt = 0;
 
 async function showOffline() {
@@ -313,17 +689,22 @@ async function showOffline() {
   try { pc = await helper("/pc"); } catch (e) {}
   if (!failures) return;
   const waiting = wokenAt && Date.now() - wokenAt < WAKE_WAIT;
+  const left = !wokenAt && leaving && Date.now() - leaving.at < LEAVE_WAIT ? leaving.name : "";
+  const restarting = pc && (left === "reboot" || left === "firmware");
   const [title, note] =
     !pc ? ["Can't reach the PC", "Check that it is on and the USB cable is plugged in."]
+    : restarting ? ["PC is restarting", left === "firmware" ? "It is opening the BIOS setup." : "The dashboard comes back when it has started."]
     : pc.on ? (wokenAt ? ["PC is starting", "The dashboard comes back when it has started."]
+      : left === "logout" ? ["Logged out", "The dashboard comes back when you log in."]
       : ["Not connected", "The PC is on. Check the USB cable."])
     : waiting ? ["Turning on the PC…", "If its disk is encrypted, type the password on the PC to continue."]
+    : left === "suspend" ? ["PC is asleep", ""]
     : ["PC is off", wokenAt ? "The PC didn't answer. If it stays off, Wake-on-LAN may be turned off in its BIOS." : ""];
   setText($("#offline h1"), title);
   setText($("#offline p"), note);
-  setText($("#wake span"), waiting ? "Turning on…" : "Turn on PC");
+  setText($("#wake span"), waiting ? "Turning on…" : left === "suspend" ? "Wake PC" : "Turn on PC");
   $("#wake").disabled = !!waiting;
-  $("#wake").style.display = pc && !pc.on ? "" : "none";
+  $("#wake").style.display = pc && !pc.on && !restarting ? "" : "none";
   document.body.classList.add("offline");
 }
 
@@ -357,10 +738,6 @@ if (navigator.serviceWorker) navigator.serviceWorker.register("/sw.js").catch(e 
 setInterval(refresh, 2000); refresh();
 document.addEventListener("visibilitychange", refresh);
 
-const send = (name, arg) => fetch("/do", {
-  method: "POST", headers: { "X-Desk": "1", "Content-Type": "application/json" }, body: JSON.stringify({ name, arg }),
-}).catch(() => {});
-
 document.addEventListener("click", async e => {
   if (!document.fullscreenElement) {
     try {
@@ -368,6 +745,8 @@ document.addEventListener("click", async e => {
       await screen.orientation.lock("landscape");
     } catch (err) {}
   }
+  const to = e.target.closest("[data-go]");
+  if (to) return go(Number(to.dataset.go));
   const b = e.target.closest("[data-do]");
   if (!b) return;
   const arg = b.dataset.arg;
@@ -468,17 +847,6 @@ $("#flip").addEventListener("click", async () => {
   cameraOn();
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden && camera.stream) cameraOff(); });
-
-const slider = $("#slider");
-let pending = null;
-function drag(e) {
-  const box = slider.getBoundingClientRect();
-  showVolume(Math.round(100 * Math.max(0, Math.min(1, (e.clientX - box.left - 13) / (box.width - 26)))));
-  if (!pending) pending = setTimeout(() => { pending = null; send("volume", volume); }, 60);
-}
-slider.addEventListener("pointerdown", e => { dragging = true; slider.setPointerCapture(e.pointerId); drag(e); });
-slider.addEventListener("pointermove", e => { if (dragging) drag(e); });
-for (const type of ["pointerup", "pointercancel"]) slider.addEventListener(type, () => { setTimeout(() => { dragging = false; }, 400); });
 </script>
 </body>
 </html>

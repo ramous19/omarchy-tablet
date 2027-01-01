@@ -7,10 +7,13 @@ companion for your PC.
 
 - **Extra monitor:** a real Hyprland screen you can drag windows onto, with touch.
 - **Dashboard:** clock, calendar, weather, PC stats, media, volume, workspaces and app
-  buttons, in the colors of the current Omarchy theme.
+  buttons, in the colors of the current Omarchy theme. Two more pages: a mixer with a fader for
+  each app playing sound, and a power page to lock, suspend, reboot or shut down the PC.
 - **Webcam:** the tablet's front or back camera, as a normal webcam on the PC.
 - **Power button:** turn the PC on from the tablet when it is off.
 - **Bar widget:** switch between monitor and dashboard, and see the battery and webcam.
+
+<p><img src="audio.png" alt="The audio page" width="49%"> <img src="power.png" alt="The power page" width="49%"></p>
 
 ![The bar widget's card](card.png)
 
@@ -109,6 +112,12 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 - The monitor uses Wi-Fi, so it keeps working when the tablet is unplugged. The dashboard and
   webcam need the cable.
 - Leaving monitor mode moves the tablet's windows to the screen closest to it.
+- Move between the dashboard's pages with the rail on the left, or swipe sideways.
+- The **Audio** page picks the output device and sets the volume of the output, the mic and each
+  app, like the sources in Omarchy's volume panel.
+- The **Power** page has the actions of Omarchy's system menu. Lock and Screensaver go on a tap;
+  Suspend, Log out, Reboot and Shut down need a press held for a second, so a brush can't trigger
+  them.
 - While the PC is off, the dashboard shows a button to turn it on.
 - The webcam stops in monitor mode, because it runs inside the dashboard page.
 - The camera slows down in a dim room. More light gives a smoother picture.

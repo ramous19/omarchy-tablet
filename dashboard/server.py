@@ -46,9 +46,20 @@ COMMANDS = {
     "mic": ["omarchy", "audio", "input", "mute"],
     "night": ["omarchy", "toggle", "nightlight"],
     "dnd": ["omarchy", "toggle", "notification", "silencing"],
-    "lock": ["omarchy", "system", "lock"],
+    "lock": ["omarchy-system-lock"],
     "monitor": [TABLET, "on"],
+    # The same actions as Omarchy's system menu.
+    "screensaver": ["omarchy-launch-screensaver", "force"],
+    "suspend": ["systemctl", "suspend"],
+    "logout": ["omarchy-system", "logout"],
+    "reboot": ["omarchy-system", "reboot"],
+    "firmware": ["omarchy-system", "firmware"],
+    "shutdown": ["omarchy-system", "shutdown"],
 }
+ICON_DIRS = [f"{HOME}/.local/share/icons", "/var/lib/flatpak/exports/share/icons", "/usr/share/icons"]
+DESKTOP_DIRS = [f"{HOME}/.local/share/applications", "/var/lib/flatpak/exports/share/applications",
+                "/usr/share/applications"]
+ICON_SIZES = ["scalable", "256x256", "512x512", "128x128", "96x96", "64x64", "48x48"]
 PLAYER = "org.mpris.MediaPlayer2.Player"
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 
@@ -151,6 +162,110 @@ def volume(target):
 @cached(1)
 def audio():
     return {"out": volume(SINK), "mic": volume(SOURCE)}
+
+
+def pactl(*args):
+    try:
+        return json.loads(out(["pactl", "-f", "json", *args]) or "[]")
+    except ValueError:
+        return []
+
+
+def pactl_level(entry):
+    values = [int(v["value_percent"].rstrip("%")) for v in (entry.get("volume") or {}).values()]
+    return round(sum(values) / len(values)) if values else 0
+
+
+@cached(600)
+def desktop_icons():
+    """Maps desktop file names, then commands and window classes, to their Icon= line."""
+    by_file, by_command = {}, {}
+    for folder in DESKTOP_DIRS:
+        for path in glob.glob(f"{folder}/*.desktop"):
+            try:
+                text = read(path)[:20000]
+            except (OSError, UnicodeDecodeError):
+                continue
+            icon = re.search(r"^Icon=(.+)$", text, re.M)
+            if not icon:
+                continue
+            by_file.setdefault(os.path.basename(path)[:-8].lower(), icon[1].strip())
+            keys = []
+            command = re.search(r"^Exec=(?:\S*env \S+ )?\"?(\S+?)\"?(?:\s|$)", text, re.M)
+            if command:
+                keys.append(os.path.basename(command[1]))
+            wm_class = re.search(r"^StartupWMClass=(.+)$", text, re.M)
+            if wm_class:
+                keys.append(wm_class[1])
+            for key in keys:
+                by_command.setdefault(key.strip().lower(), icon[1].strip())
+    return by_file, by_command
+
+
+def icon_file(icon):
+    if icon.startswith("/"):
+        return icon if icon.endswith((".png", ".svg")) and os.path.isfile(icon) else None
+    if not re.fullmatch(r"[\w.+-]{1,100}", icon):
+        return None
+    for base in ICON_DIRS:
+        for size in ICON_SIZES:
+            for kind in ("svg", "png"):
+                path = f"{base}/hicolor/{size}/apps/{icon}.{kind}"
+                if os.path.isfile(path):
+                    return path
+    for kind in ("svg", "png"):
+        if os.path.isfile(f"/usr/share/pixmaps/{icon}.{kind}"):
+            return f"/usr/share/pixmaps/{icon}.{kind}"
+    return None
+
+
+icon_paths, icon_guesses = {}, {}
+
+
+def app_icon(*names):
+    """Finds an app's icon and returns a key for /icon, so the page never names a file itself."""
+    names = tuple(n.lower() for n in names if n)
+    if names not in icon_guesses:
+        by_file, by_command = desktop_icons()
+        guesses = [lambda n: icon_file(n), lambda n: by_file.get(n), lambda n: by_command.get(n),
+                   # Brave's stream says "brave" while its desktop file is brave-origin.
+                   lambda n: next((by_file[k] for k in sorted(by_file) if k.startswith(f"{n}-")), None)]
+        path = next((icon_file(found) for guess in guesses for name in names
+                     for found in [guess(name)] if found and icon_file(found)), None)
+        key = None
+        if path:
+            key = hashlib.sha1(path.encode()).hexdigest()[:16]
+            icon_paths[key] = path
+        icon_guesses[names] = key
+    return icon_guesses[names]
+
+
+@cached(0.4)
+def mixer():
+    default = out(["pactl", "get-default-sink"]).strip()
+    outputs = [{"name": s["name"], "label": s.get("description") or s["name"], "on": s["name"] == default}
+               for s in pactl("list", "sinks")]
+    apps = []
+    for stream in pactl("list", "sink-inputs"):
+        p = stream.get("properties") or {}
+        if str(p.get("node.name", "")).startswith("omarchy_speaker_tuning"):
+            continue
+        name = p.get("application.name") or p.get("application.process.binary") or "Unknown"
+        apps.append({
+            "id": stream["index"], "name": name, "detail": p.get("media.name") or "",
+            "level": pactl_level(stream), "muted": bool(stream.get("mute")),
+            "icon": app_icon(p.get("application.icon_name"), p.get("application.process.binary"), name),
+        })
+    return {"outputs": outputs, "apps": apps, **audio()}
+
+
+@cached(30)
+def power():
+    can_sleep = subprocess.run(["omarchy-toggle-enabled", "suspend-off"], capture_output=True).returncode != 0 \
+        and subprocess.run(["omarchy-sleep-disabled"], capture_output=True).returncode != 0
+    seconds = int(float(read("/proc/uptime").split()[0]))
+    return {"suspend": can_sleep, "firmware": os.path.isdir("/sys/firmware/efi"),
+            "uptime": [seconds // 86400, seconds // 3600 % 24, seconds // 60 % 60]}
 
 
 @cached(5)
@@ -340,16 +455,27 @@ def font(style):
 
 def state():
     return {**system(), "gpu": gpu(), "audio": audio(), "night": night(), "ws": workspaces(),
-            "weather": weather_now, "media": media(), "theme": theme()}
+            "weather": weather_now, "media": media(), "theme": theme(), "mixer": mixer()}
 
 
 def act(name, arg):
+    if name == "suspend" and not power()["suspend"]:
+        return False
     if name in COMMANDS:
         spawn(COMMANDS[name])
     elif name == "app" and arg in APPS:
         spawn(APPS[arg])
     elif name == "volume" and type(arg) is int and 0 <= arg <= 100:
         out(["wpctl", "set-volume", SINK, f"{arg / 100:.2f}"])
+    elif name == "mic-volume" and type(arg) is int and 0 <= arg <= 100:
+        out(["wpctl", "set-volume", SOURCE, f"{arg / 100:.2f}"])
+    elif name == "app-volume" and isinstance(arg, list) and len(arg) == 2 \
+            and all(type(x) is int for x in arg) and arg[0] >= 0 and 0 <= arg[1] <= 100:
+        out(["pactl", "set-sink-input-volume", str(arg[0]), f"{arg[1]}%"])
+    elif name == "app-mute" and type(arg) is int and arg >= 0:
+        out(["pactl", "set-sink-input-mute", str(arg), "toggle"])
+    elif name == "output" and any(o["name"] == arg for o in mixer()["outputs"]):
+        out(["pactl", "set-default-sink", arg])
     elif name == "workspace" and type(arg) is int and 1 <= arg <= 10:
         out(["hyprctl", "dispatch", f"o.workspaces.focus({arg})"])
     elif name == "media" and arg in ("PlayPause", "Next", "Previous"):
@@ -392,6 +518,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, body=json.dumps(state()).encode())
         if path == "/tablet":
             return self.reply(200, body=json.dumps({**tablet(), "webcam": camera.proc is not None}).encode())
+        if path == "/mixer":
+            return self.reply(200, body=json.dumps(mixer()).encode())
+        if path == "/power":
+            return self.reply(200, body=json.dumps(power()).encode())
+        if path == "/icon":
+            icon = icon_paths.get(urlparse(self.path).query)
+            if not icon:
+                return self.reply(404)
+            with open(icon, "rb") as f:
+                return self.reply(200, "image/svg+xml" if icon.endswith(".svg") else "image/png", f.read(), "max-age=86400")
         if path == "/camera":
             return self.camera_feed()
         if path in ("/font", "/font-bold"):

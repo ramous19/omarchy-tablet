@@ -42,7 +42,7 @@ DECK = f"{CONFIG}/deck.toml"
 DEFAULT_DECK = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "config", "deck.toml")
 # The dashboard's own settings, changed from the tablet.
 DEFAULTS = {
-    "away": {"on": True, "lock": True, "pause": True, "minutes": 3},
+    "away": {"on": False, "lock": True, "pause": True, "minutes": 3},
     "night": {"on": True, "from": 23, "to": 7},
 }
 IDLE_REPORT = 30

@@ -231,6 +231,7 @@ button:active { transform: scale(.95); background: var(--selection); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips button { height: 48px; padding: 0 16px; font-size: 16px; background: var(--selection); color: var(--foreground); }
 .chips button.on { background: var(--accent); color: var(--background); }
+.chips button:disabled { opacity: .3; }
 .hold-fill { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--red); opacity: .3; transform: scaleX(0); transform-origin: left; transition: transform .12s ease-out; }
 .holding .hold-fill { transform: scaleX(1); transition: transform 1.2s linear; }
 
@@ -547,9 +548,9 @@ body.night #nightclock { display: flex; }
   <section class="card" id="power-info">
     <div><div class="label">Uptime</div><div id="uptime"></div></div>
     <div class="auto">
-      <div class="label">When I leave the desk</div>
+      <div class="label">Lock when I leave the desk</div>
       <div class="chips" id="away-chips">
-        <button data-setting="away.on">On</button>
+        <button data-setting="away.on" id="away-toggle">Off</button>
         <button data-setting="away.lock">Lock</button>
         <button data-setting="away.pause">Pause media</button>
         <button data-setting="away.minutes" data-value="1">1 min</button>
@@ -1414,6 +1415,7 @@ function renderSettings() {
     b.classList.toggle("on", b.dataset.value ? Number(b.dataset.value) === value : !!value);
     if (group === "away" && key !== "on") b.disabled = !settings.away.on;
   });
+  setText($("#away-toggle"), settings.away.on ? "On" : "Off");
   setText($("#night-status"), `${pad(settings.night.from)}:00 to ${pad(settings.night.to)}:00, after 2 minutes untouched`);
 }
 
@@ -1819,7 +1821,7 @@ function checkAway() {
   const status = $("#away-status");
   if (!settings || !settings.away.on) {
     eye.away = false;
-    return setText(status, "Off");
+    return setText(status, "Off. Tap Off to turn it on; it uses the front camera.");
   }
   const quiet = (Date.now() - eye.seen) / 1000, limit = settings.away.minutes * 60;
   const pcIdle = idleFor === null ? Infinity : idleFor;

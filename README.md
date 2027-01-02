@@ -205,9 +205,10 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 - The **Power** page has the actions of Omarchy's system menu. Lock and Screensaver go on a tap;
   Suspend, Log out, Reboot and Shut down need a press held for a second, so a brush can't trigger
   them.
-- **When I leave the desk**, on the Power page: the front camera watches for movement. Once no one
+- **Lock when I leave the desk**, on the Power page, is off until you turn it on there. Then the
+  front camera watches for movement. Once no one
   has moved in front of it and the PC's keyboard and mouse have been idle for the chosen minutes,
-  the dashboard pauses media and locks the PC. It needs the bar widget running to know the PC is
+  the dashboard pauses media and locks the PC (it never shuts it down). It needs the bar widget running to know the PC is
   idle. The camera sees movement, not faces, so sitting very still for the whole time counts as
   away.
 - **Night clock**, on the Power page: between 23:00 and 07:00, two minutes without a touch turn

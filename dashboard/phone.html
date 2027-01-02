@@ -46,9 +46,11 @@ header h1 { margin: 0; font-size: 22px; color: var(--bright_foreground); }
 #status { margin-left: auto; font-size: 13px; padding: 6px 12px; border-radius: 99px; background: var(--selection); }
 #status.ok { color: var(--green); }
 #status.bad { color: var(--red); }
-main { padding: calc(var(--top) + 62px) 14px calc(var(--bottom) + 90px); }
+main { padding: calc(var(--top) + 62px) 14px calc(var(--bottom) + 90px); min-height: 100vh; min-height: 100dvh;
+       display: flex; flex-direction: column; }
 .page { display: none; flex-direction: column; gap: 14px; }
-.page.shown { display: flex; }
+.page.shown { display: flex; flex: 1; }
+#audio .card:last-child { flex: 1; }
 nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr);
       padding: 6px 6px calc(var(--bottom) + 6px); background: var(--darker_background, #0e0e14); }
 nav button { background: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0;

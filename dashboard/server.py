@@ -27,6 +27,7 @@ from machine import Machine
 from network import Network
 from notices import Notices
 from phones import Phones
+from pointer import Pointer
 
 PORT = 8777
 PHONE_PORT = 8779
@@ -38,6 +39,8 @@ THEME = f"{HOME}/.local/state/omarchy/current/theme/colors.toml"
 HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 CAMERA = "/dev/video10"
 MESSAGE_MAX = 4_000_000
+INPUT_MESSAGE_MAX = 4000
+INPUT_TIMEOUT = 40
 SINK, SOURCE = "@DEFAULT_AUDIO_SINK@", "@DEFAULT_AUDIO_SOURCE@"
 VOLUME_MAX = 150
 CONFIG = f"{HOME}/.config/omarchy-tablet"
@@ -451,9 +454,10 @@ class Camera:
 
 
 camera = Camera()
+pointer = Pointer()
 
 
-def websocket_messages(stream):
+def websocket_messages(stream, limit=MESSAGE_MAX):
     """Yields the payload of each data frame until the browser closes the socket."""
     while True:
         head = stream.read(2)
@@ -464,7 +468,7 @@ def websocket_messages(stream):
             length = int.from_bytes(stream.read(2), "big")
         elif length == 127:
             length = int.from_bytes(stream.read(8), "big")
-        if opcode == 8 or not head[1] & 128 or length > MESSAGE_MAX:
+        if opcode == 8 or not head[1] & 128 or length > limit:
             return
         mask, data = stream.read(4), stream.read(length)
         if len(data) < length:
@@ -1047,6 +1051,8 @@ class PhoneHandler(Handler):
                 return self.reply(200, kind, f.read(), "no-cache")
         if path in ("/font", "/font-bold"):
             return self.reply(200, "font/ttf", font("Bold" if path == "/font-bold" else "Regular"), "max-age=604800")
+        if path == "/api/input":
+            return self.input_feed()
         if not path.startswith("/api/"):
             return self.reply(404)
         if not self.phone():
@@ -1111,6 +1117,44 @@ class PhoneHandler(Handler):
         except (ValueError, AttributeError, TypeError, GLib.Error):
             ok = False
         self.reply(200 if ok else 400)
+
+    def input_feed(self):
+        """The trackpad: a WebSocket whose first message is the phone's token, then one small
+        JSON message per movement, click, key or piece of text."""
+        key = self.headers.get("Sec-WebSocket-Key")
+        # WebSockets skip CORS, so the page's origin has to be checked here.
+        if not key or self.headers.get("Origin") != f"https://{tailnet_name()}":
+            return self.reply(403)
+        accept = hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", base64.b64encode(accept).decode())
+        self.end_headers()
+        self.close_connection = True
+        # The phone sends a keepalive every 15 s; a phone that went to sleep frees the device.
+        self.connection.settimeout(INPUT_TIMEOUT)
+        messages = websocket_messages(self.rfile, INPUT_MESSAGE_MAX)
+        try:
+            if not phones.check(next(messages, b"").decode(errors="replace")):
+                time.sleep(1)
+                return
+            pointer.open()
+        except OSError:
+            # /dev/uinput needs the input group; the phone shows what to do.
+            note = b'{"error":"uinput"}'
+            self.wfile.write(bytes([0x81, len(note)]) + note)
+            return
+        try:
+            for data in messages:
+                try:
+                    pointer.handle(json.loads(data))
+                except (ValueError, OSError, subprocess.SubprocessError):
+                    pass
+        except OSError:
+            pass
+        finally:
+            pointer.close()
 
 
 def tablet_loop():

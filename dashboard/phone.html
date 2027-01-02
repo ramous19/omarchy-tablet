@@ -141,6 +141,30 @@ dd { margin: 0; color: var(--bright_foreground); text-align: right; }
 .proc { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--selection); font-size: 14px; }
 .proc:first-of-type { border-top: 0; }
 .proc button { padding: 8px 12px; font-size: 13px; }
+.tile.wide { flex-direction: row; gap: 12px; min-height: 64px; width: 100%; font-size: 15px; }
+.tile.wide b { font-size: 26px; }
+
+/* Trackpad */
+#pad-screen { position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 20; background: var(--background);
+              display: flex; flex-direction: column; gap: 10px; padding: calc(var(--top) + 8px) 12px calc(var(--bottom) + 10px);
+              touch-action: manipulation; }
+#pad-screen.typing { padding-bottom: 10px; }
+.pad-top { display: flex; align-items: center; gap: 10px; }
+.pad-top button { width: 48px; height: 48px; padding: 0; font-size: 24px; flex: none; }
+.pad-top .title { flex: 1; text-align: center; font-size: 14px; color: var(--dark_foreground); }
+.pad-top .title.ok { color: var(--green); }
+#pad-keys { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+#pad-keys button { padding: 0; height: 42px; font-size: 12px; border-radius: 10px; }
+#pad-keys button.g { font-size: 19px; }
+#pad { flex: 1; min-height: 120px; position: relative; border-radius: 22px; background: var(--lighter_background);
+       touch-action: none; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+#pad.drag { box-shadow: inset 0 0 0 2px var(--accent); }
+#pad-hint { margin: 0; font-size: 13px; line-height: 1.7; color: var(--dark_foreground); pointer-events: none; }
+#pad-text { position: absolute; left: 12px; top: 12px; width: 2px; height: 2px; opacity: 0; border: 0; padding: 0;
+            font-size: 16px; resize: none; caret-color: transparent; }
+.pad-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pad-buttons button { height: 62px; font-size: 14px; color: var(--dark_foreground); }
+.pad-buttons button.down { background: var(--accent); color: var(--background); }
 </style>
 </head>
 <body>
@@ -193,6 +217,7 @@ dd { margin: 0; color: var(--bright_foreground); text-align: right; }
       <button class="tile" id="play"><b class="g">&#xF0297;</b>Play on iPhone</button>
       <button class="tile" id="monitor"><b class="g">&#xF0379;</b><span>Tablet screen</span><small id="monitor-state"></small></button>
     </div>
+    <button class="tile wide" id="pad-open"><b class="g">&#xF07F8;</b>Trackpad &amp; keyboard</button>
 
     <div class="card" id="media-card">
       <div class="row" id="media">
@@ -320,11 +345,45 @@ dd { margin: 0; color: var(--bright_foreground); text-align: right; }
     <div class="card">
       <div class="label">This phone</div>
       <div class="note" id="phone-note"></div>
+      <div class="label">Trackpad speed</div>
+      <div class="slider">
+        <input type="range" id="pad-speed" min="0.5" max="4" step="0.1">
+        <output id="pad-speed-out"></output>
+      </div>
       <button id="shortcut-help">Set up Play on iPhone</button>
       <button class="hold danger" id="unpair">Unpair this phone · hold</button>
     </div>
   </section>
 </main>
+
+<div id="pad-screen" hidden>
+  <div class="pad-top">
+    <button class="g" id="pad-keyboard" aria-label="Keyboard">&#xF030C;</button>
+    <div class="title" id="pad-status">Connecting…</div>
+    <button class="g" id="pad-close" aria-label="Close">&#xF0156;</button>
+  </div>
+  <div id="pad-keys">
+    <button data-key="esc">Esc</button><button data-key="tab">Tab</button>
+    <button data-mod="ctrl">Ctrl</button><button data-mod="alt">Alt</button>
+    <button data-mod="shift">Shift</button><button data-mod="super">Super</button>
+    <button data-key="backspace" class="g" aria-label="Backspace">&#xF0B5C;</button>
+    <button data-key="enter" class="g" aria-label="Enter">&#xF0311;</button>
+    <button data-key="home">Home</button><button data-key="end">End</button>
+    <button data-key="pageup">PgUp</button><button data-key="pagedown">PgDn</button>
+    <button data-key="left" class="g" aria-label="Left">&#xF004D;</button>
+    <button data-key="up" class="g" aria-label="Up">&#xF005D;</button>
+    <button data-key="down" class="g" aria-label="Down">&#xF0045;</button>
+    <button data-key="right" class="g" aria-label="Right">&#xF0054;</button>
+  </div>
+  <div id="pad">
+    <p id="pad-hint">1 finger: move · tap: click<br>2 fingers: scroll · tap: right click<br>3-finger tap: middle click<br>Hold still, then move: drag<br>Super twice: launcher</p>
+    <textarea id="pad-text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Type on the PC"></textarea>
+  </div>
+  <div class="pad-buttons">
+    <button data-button="left">Left</button>
+    <button data-button="right">Right</button>
+  </div>
+</div>
 
 <nav>
   <button data-page="home" class="shown"><b class="g">&#xF02DC;</b>Home</button>
@@ -903,6 +962,241 @@ holdable($("#unpair"), async () => {
   try { await api("/unpair", { method: "POST", body: "{}" }); } catch (e) {}
   unpaired();
 });
+
+// ---- Trackpad and keyboard ----
+// One WebSocket while the trackpad is open; the PC makes its virtual mouse and keyboard only then.
+const padScreen = $("#pad-screen"), padArea = $("#pad"), padText = $("#pad-text");
+const PAD_SCROLL = 3, PAD_TAP_MS = 250, PAD_TAP_MOVE = 12, PAD_HOLD_MS = 450, PAD_SENTINEL = "__";
+const pad = { ws: null, open: false, retry: 0, mods: new Set(), mx: 0, my: 0, sx: 0, sy: 0, frame: 0, ping: 0,
+              touches: new Map(), gesture: null, holdTimer: 0, dragging: false };
+let padSpeed = Number(localStorage.getItem("pad-speed")) || 1.8;
+
+function padStatus(text, ok) {
+  setText($("#pad-status"), text);
+  $("#pad-status").classList.toggle("ok", !!ok);
+}
+function padSend(message) {
+  if (pad.ws && pad.ws.readyState === WebSocket.OPEN) pad.ws.send(JSON.stringify(message));
+}
+function padConnect() {
+  if (!pad.open || pad.ws || document.hidden) return;
+  padStatus("Connecting…");
+  const ws = pad.ws = new WebSocket(`wss://${location.host}/api/input`);
+  ws.onopen = () => { ws.send(store.token || ""); pad.retry = 0; padStatus("Connected to the PC", true); };
+  ws.onmessage = e => { if (e.data.includes("uinput")) pad.blocked = true; };
+  ws.onclose = () => {
+    if (pad.ws !== ws) return;
+    pad.ws = null;
+    if (!pad.open || document.hidden) return;
+    if (pad.blocked) return padStatus("On the PC, add yourself to the input group");
+    padStatus("Can't reach the PC, retrying…");
+    pad.retry = Math.min(pad.retry + 1, 5);
+    setTimeout(padConnect, 800 * pad.retry);
+  };
+}
+function padDisconnect() {
+  const ws = pad.ws;
+  pad.ws = null;
+  if (ws) ws.close();
+}
+function padOpen() {
+  pad.open = true;
+  pad.blocked = false;
+  padScreen.hidden = false;
+  padFit();
+  padConnect();
+  clearInterval(pad.ping);
+  pad.ping = setInterval(() => padSend(["p"]), 15000);
+}
+function padClose() {
+  if (pad.dragging) padSend(["u", "left"]);
+  pad.open = false;
+  padText.blur();
+  padScreen.hidden = true;
+  clearInterval(pad.ping);
+  padDisconnect();
+}
+$("#pad-open").addEventListener("click", padOpen);
+$("#pad-close").addEventListener("click", padClose);
+document.addEventListener("visibilitychange", () => {
+  if (!pad.open) return;
+  if (document.hidden) padDisconnect();
+  else padConnect();
+});
+
+// Keeps the trackpad above the on-screen keyboard.
+function padFit() {
+  const vv = window.visualViewport;
+  if (!vv || padScreen.hidden) return;
+  padScreen.style.height = `${vv.height}px`;
+  padScreen.style.top = `${vv.offsetTop}px`;
+  padScreen.classList.toggle("typing", document.activeElement === padText);
+}
+window.visualViewport?.addEventListener("resize", padFit);
+window.visualViewport?.addEventListener("scroll", padFit);
+
+// Movement and scrolling are added up and sent once per frame.
+function padQueue() { if (!pad.frame) pad.frame = requestAnimationFrame(padFlush); }
+function padFlush() {
+  pad.frame = 0;
+  if (pad.ws && pad.ws.bufferedAmount > 2000) return padQueue();
+  const mx = Math.trunc(pad.mx), my = Math.trunc(pad.my), sx = Math.trunc(pad.sx), sy = Math.trunc(pad.sy);
+  if (mx || my) { padSend(["m", mx, my]); pad.mx -= mx; pad.my -= my; }
+  if (sx || sy) { padSend(["s", sx, sy]); pad.sx -= sx; pad.sy -= sy; }
+}
+
+function padEndDrag() {
+  if (!pad.dragging) return;
+  pad.dragging = false;
+  padArea.classList.remove("drag");
+  padSend(["u", "left"]);
+}
+padArea.addEventListener("touchstart", e => {
+  e.preventDefault();
+  const now = performance.now();
+  for (const t of e.changedTouches) pad.touches.set(t.identifier, { x: t.clientX, y: t.clientY, at: now });
+  if (!pad.gesture) {
+    pad.gesture = { start: now, moved: 0, fingers: 0 };
+    clearTimeout(pad.holdTimer);
+    pad.holdTimer = setTimeout(() => {
+      if (pad.gesture && pad.gesture.fingers === 1 && pad.gesture.moved < PAD_TAP_MOVE && pad.touches.size === 1) {
+        pad.dragging = true;
+        padArea.classList.add("drag");
+        padSend(["d", "left"]);
+      }
+    }, PAD_HOLD_MS);
+  }
+  pad.gesture.fingers = Math.max(pad.gesture.fingers, pad.touches.size);
+}, { passive: false });
+
+padArea.addEventListener("touchmove", e => {
+  e.preventDefault();
+  const now = performance.now(), n = pad.touches.size;
+  let dx = 0, dy = 0, dt = 16;
+  for (const t of e.changedTouches) {
+    const last = pad.touches.get(t.identifier);
+    if (!last) continue;
+    dx += t.clientX - last.x; dy += t.clientY - last.y; dt = Math.max(now - last.at, 1);
+    pad.touches.set(t.identifier, { x: t.clientX, y: t.clientY, at: now });
+  }
+  if (!pad.gesture) return;
+  pad.gesture.moved += Math.hypot(dx, dy);
+  if (n === 1) {
+    // Faster swipes go further, so the whole screen is in reach without losing precision.
+    const gain = padSpeed * (1 + Math.min(Math.hypot(dx, dy) / dt, 3) * 0.8);
+    pad.mx += dx * gain; pad.my += dy * gain;
+  } else {
+    pad.sx -= dx / n * PAD_SCROLL; pad.sy += dy / n * PAD_SCROLL;
+  }
+  padQueue();
+}, { passive: false });
+
+function padTouchEnd(e) {
+  e.preventDefault();
+  for (const t of e.changedTouches) pad.touches.delete(t.identifier);
+  if (pad.touches.size || !pad.gesture) return;
+  clearTimeout(pad.holdTimer);
+  const g = pad.gesture;
+  pad.gesture = null;
+  if (pad.dragging) return padEndDrag();
+  if (performance.now() - g.start < PAD_TAP_MS * (g.fingers > 1 ? 1.6 : 1) && g.moved < PAD_TAP_MOVE * g.fingers) {
+    padSend(["c", ["left", "right", "middle"][Math.min(g.fingers, 3) - 1]]);
+    padClearMods();
+  }
+}
+padArea.addEventListener("touchend", padTouchEnd, { passive: false });
+padArea.addEventListener("touchcancel", padTouchEnd, { passive: false });
+
+// Left and Right stay pressed while held, so one hand can drag with the other.
+document.querySelectorAll("[data-button]").forEach(b => {
+  const name = b.dataset.button;
+  b.addEventListener("touchstart", e => { e.preventDefault(); b.classList.add("down"); padSend(["d", name]); }, { passive: false });
+  const up = e => { e.preventDefault(); if (!b.classList.contains("down")) return; b.classList.remove("down"); padSend(["u", name]); padClearMods(); };
+  b.addEventListener("touchend", up, { passive: false });
+  b.addEventListener("touchcancel", up, { passive: false });
+});
+
+// Ctrl, Alt, Shift and Super apply to the next key, letter or click, like sticky keys.
+function padClearMods() {
+  pad.mods.clear();
+  document.querySelectorAll("[data-mod]").forEach(b => b.classList.remove("on"));
+}
+function padKey(name) {
+  padSend(["k", ...pad.mods, name]);
+  padClearMods();
+}
+document.querySelectorAll("[data-mod]").forEach(b => b.addEventListener("click", () => {
+  const m = b.dataset.mod;
+  // Super tapped twice is Super on its own, which opens the launcher.
+  if (m === "super" && pad.mods.has("super")) { padClearMods(); return padSend(["k", "super"]); }
+  pad.mods.has(m) ? pad.mods.delete(m) : pad.mods.add(m);
+  b.classList.toggle("on", pad.mods.has(m));
+}));
+// Arrows and Backspace repeat while held.
+document.querySelectorAll("[data-key]").forEach(b => {
+  let timer = 0;
+  const stop = () => { clearTimeout(timer); clearInterval(timer); timer = 0; };
+  b.addEventListener("touchstart", e => {
+    e.preventDefault();
+    const name = b.dataset.key, mods = [...pad.mods];
+    padKey(name);
+    if (["left", "right", "up", "down", "backspace"].includes(name))
+      timer = setTimeout(() => { timer = setInterval(() => padSend(["k", ...mods, name]), 60); }, 400);
+  }, { passive: false });
+  b.addEventListener("touchend", e => { e.preventDefault(); stop(); }, { passive: false });
+  b.addEventListener("touchcancel", stop);
+});
+
+// The phone's keyboard types into a hidden box; whatever changes in it is sent to the PC.
+$("#pad-keyboard").addEventListener("click", () => {
+  if (document.activeElement === padText) return padText.blur();
+  padText.value = PAD_SENTINEL;
+  padText.focus();
+  padText.setSelectionRange(PAD_SENTINEL.length, PAD_SENTINEL.length);
+});
+padText.addEventListener("focus", () => { $("#pad-keyboard").classList.add("on"); setTimeout(padFit, 300); });
+padText.addEventListener("blur", () => { $("#pad-keyboard").classList.remove("on"); setTimeout(padFit, 300); });
+padText.addEventListener("input", () => {
+  const value = padText.value;
+  if (value.length < PAD_SENTINEL.length && PAD_SENTINEL.startsWith(value)) {
+    for (let i = value.length; i < PAD_SENTINEL.length; i++) padKey("backspace");
+  } else if (value.startsWith(PAD_SENTINEL)) {
+    padType(value.slice(PAD_SENTINEL.length));
+  }
+  padText.value = PAD_SENTINEL;
+  padText.setSelectionRange(PAD_SENTINEL.length, PAD_SENTINEL.length);
+});
+function padType(text) {
+  const parts = text.split("\n");
+  parts.forEach((part, i) => {
+    if (i) padKey("enter");
+    if (!part) return;
+    const letter = part.toLowerCase();
+    if (pad.mods.size && part.length === 1 && /^[a-z0-9]$/.test(letter)) return padKey(letter);
+    if (pad.mods.size && part === " ") return padKey("space");
+    for (let at = 0; at < part.length; at += 400) padSend(["t", part.slice(at, at + 400)]);
+    padClearMods();
+  });
+}
+// A hardware keyboard's arrows, Escape and Tab don't change the box, so they're sent as keys.
+padText.addEventListener("keydown", e => {
+  const name = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", Escape: "esc", Tab: "tab" }[e.key];
+  if (!name) return;
+  e.preventDefault();
+  padKey(name);
+});
+
+function padShowSpeed() {
+  $("#pad-speed").value = padSpeed;
+  $("#pad-speed").style.setProperty("--fill", `${100 * (padSpeed - 0.5) / 3.5}%`);
+  setText($("#pad-speed-out"), `${padSpeed.toFixed(1)}×`);
+}
+$("#pad-speed").addEventListener("input", e => {
+  padSpeed = Number(e.target.value);
+  localStorage.setItem("pad-speed", String(padSpeed));
+  padShowSpeed();
+});
+padShowSpeed();
 
 // ---- Start ----
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

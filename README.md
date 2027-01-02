@@ -19,8 +19,9 @@ companion for your PC.
 - **Webcam:** the tablet's front or back camera, as a normal webcam on the PC.
 - **Power button:** turn the PC on from the tablet when it is off.
 - **Bar widget:** switch between monitor and dashboard, and see the battery and webcam.
-- **Phone app:** turn the PC on or off, see its stats, control media, volume and the timer, and
-  press Deck buttons from your phone, at home or away, over [Tailscale](https://tailscale.com).
+- **Phone app:** turn the PC on or off, see its stats, control media, volume and the timer,
+  press Deck buttons, and use the phone as a trackpad and keyboard, at home or away, over
+  [Tailscale](https://tailscale.com).
 
 <p><img src="audio.png" alt="The audio page" width="49%"> <img src="power.png" alt="The power page" width="49%"></p>
 
@@ -49,6 +50,7 @@ and an NVIDIA graphics card. Other setups should work, but expect to adjust the 
 | Monitor | [Sunshine](https://github.com/LizardByte/Sunshine) | [Moonlight](https://github.com/moonlight-stream/moonlight-android), the same network as the PC |
 | Webcam | `ffmpeg`, `v4l2loopback` | Chrome with camera access |
 | Turning the PC on | `go` to build the helper, a wired network card with Wake-on-LAN | Wi-Fi on the same network |
+| Phone app | `tailscale`; your user in the `input` group for the trackpad | |
 
 The setup installs the PC packages, except Sunshine. The dashboard reads the temperature of AMD
 and Intel processors, and shows graphics card stats for NVIDIA only.
@@ -210,6 +212,16 @@ Tailscale name to stream away from home too.
 While the PC is off, the app still opens, and **Turn on PC** asks the tablet to wake it. The PC's
 disk password, if it has one, still has to be typed on the PC.
 
+**Trackpad & keyboard** on the Home page turns the phone into a trackpad: move with one finger and
+tap to click, scroll with two fingers and tap them to right-click, and hold still before moving to
+drag. The keyboard button opens the phone's keyboard, which types in any language, and the keys
+above the pad add Esc, Tab, arrows and sticky Ctrl, Alt, Shift and Super for shortcuts. Its speed
+is set on the More page. It needs your user in the `input` group
+(`sudo usermod -aG input $USER`, then log in again).
+
+To send files, use [LocalSend](https://localsend.org) on both. Away from home, add the PC in
+LocalSend's favorites by its Tailscale address, since finding devices only works on the same Wi-Fi.
+
 ## Use
 
 Click the tablet icon in the bar for the card, or right-click it to switch modes at once. The bar
@@ -275,6 +287,7 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 | `dashboard/sw.js` | Keeps a copy of the dashboard on the tablet for when the PC is off |
 | `dashboard/phone.html` | The phone app |
 | `dashboard/phones.py` | Pairing phones, and their keys |
+| `dashboard/pointer.py` | The phone's trackpad and keyboard, as a virtual device on the PC |
 | `dashboard/phone-sw.js` | Keeps a copy of the phone app on the phone for when the PC is off |
 | `helper/main.go` | The tablet's helper that turns the PC on, for the dashboard and paired phones |
 | `helper/wake.html` | The helper's page that a paired phone opens to turn the PC on |
@@ -348,6 +361,9 @@ until you delete those folders.
   camera). The PC keeps only SHA-256 hashes of the keys, in `~/.config/omarchy-tablet/phones.json`.
 - The helper on the tablet answers phones only from Tailscale addresses, and only with a paired
   phone's wake key. Removing a phone removes its key from the tablet too.
+- The trackpad's virtual mouse and keyboard exist only while a paired phone has it open, and go
+  away within 40 seconds of the phone going quiet. It can type anything, so pair only your own
+  phones.
 - Your tablet's serial number, passwords and pairing keys stay in `~/.config/omarchy-tablet`
   and `~/.config/sunshine-tablet`, outside this repo.
 

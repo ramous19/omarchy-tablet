@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1a1b26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Desk">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Desk</title>
+<style>
+@font-face { font-family: Desk; src: url(/font); }
+@font-face { font-family: Desk; font-weight: bold; src: url(/font-bold); }
+:root {
+  --background: #1a1b26; --lighter_background: #24283b; --selection: #292e42; --muted: #414868;
+  --foreground: #a9b1d6; --bright_foreground: #c0caf5; --dark_foreground: #565f89;
+  --accent: #7aa2f7; --red: #f7768e; --green: #9ece6a; --yellow: #e0af68; --magenta: #ad8ee6;
+  --top: env(safe-area-inset-top); --bottom: env(safe-area-inset-bottom);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--background); color: var(--foreground);
+             font: 16px Desk, ui-monospace, monospace; -webkit-user-select: none; user-select: none;
+             overscroll-behavior: none; }
+button, select, input { font: inherit; color: inherit; }
+button { border: 0; border-radius: 14px; background: var(--selection); padding: 12px 14px; cursor: pointer; }
+button:active { filter: brightness(1.25); }
+button:disabled { opacity: .35; }
+button.primary { background: var(--accent); color: var(--background); font-weight: bold; }
+button.on { background: var(--accent); color: var(--background); }
+.g { font-weight: normal; font-style: normal; }
+.ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.label { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--dark_foreground); }
+.note { font-size: 14px; line-height: 1.45; color: var(--dark_foreground); }
+.card { background: var(--lighter_background); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; min-width: 0; }
+[hidden] { display: none !important; }
+
+header { position: fixed; top: 0; left: 0; right: 0; z-index: 5; padding: calc(var(--top) + 10px) 18px 10px;
+         display: flex; align-items: center; gap: 10px; background: var(--background); }
+header h1 { margin: 0; font-size: 22px; color: var(--bright_foreground); }
+#status { margin-left: auto; font-size: 13px; padding: 6px 12px; border-radius: 99px; background: var(--selection); }
+#status.ok { color: var(--green); }
+#status.bad { color: var(--red); }
+main { padding: calc(var(--top) + 62px) 14px calc(var(--bottom) + 90px); }
+.page { display: none; flex-direction: column; gap: 14px; }
+.page.shown { display: flex; }
+nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: grid; grid-template-columns: repeat(5, 1fr);
+      padding: 6px 6px calc(var(--bottom) + 6px); background: var(--darker_background, #0e0e14); }
+nav button { background: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0;
+             font-size: 11px; color: var(--dark_foreground); position: relative; }
+nav button b { font-size: 24px; font-weight: normal; line-height: 1; }
+nav button.shown { color: var(--accent); }
+nav button i { position: absolute; top: 6px; right: calc(50% - 20px); width: 9px; height: 9px; border-radius: 50%; background: var(--red); display: none; }
+nav button i.on { display: block; }
+
+/* Pairing and offline screens */
+.screen { min-height: calc(100vh - var(--top) - var(--bottom) - 140px); display: flex; flex-direction: column; justify-content: center; gap: 18px; text-align: center; }
+.screen h2 { margin: 0; font-size: 26px; color: var(--bright_foreground); }
+.screen .big { font-size: 64px; line-height: 1; color: var(--accent); }
+#code { font-size: 34px; letter-spacing: .4em; text-align: center; padding: 14px; border-radius: 14px; border: 0;
+        background: var(--selection); width: 100%; -webkit-user-select: text; user-select: text; }
+#pair-name { padding: 12px; border-radius: 12px; border: 0; background: var(--selection); width: 100%; text-align: center; }
+.steps { text-align: left; margin: 0; padding-left: 22px; line-height: 1.6; }
+
+/* Home */
+#pc { flex-direction: row; align-items: center; }
+#pc b { font-size: 40px; color: var(--green); font-weight: normal; }
+#pc .title { font-size: 20px; color: var(--bright_foreground); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 88px; font-size: 14px; }
+.tile b { font-size: 30px; font-weight: normal; color: var(--accent); line-height: 1; }
+.tile.danger b { color: var(--red); }
+.tile small { font-size: 11px; color: var(--dark_foreground); }
+.hold { position: relative; overflow: hidden; }
+.hold::after { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--accent); }
+.hold.danger::after { background: var(--red); }
+.hold.holding::after { width: 100%; transition: width 1.2s linear; }
+#media { flex-direction: row; align-items: center; }
+#art { width: 72px; height: 72px; border-radius: 12px; background: var(--selection) center/cover; flex: none;
+       display: flex; align-items: center; justify-content: center; font-size: 32px; color: var(--muted); }
+#media-title { color: var(--bright_foreground); font-size: 16px; }
+#media-artist { font-size: 13px; color: var(--dark_foreground); }
+.controls { display: flex; gap: 8px; }
+.controls button { flex: 1; font-size: 22px; padding: 10px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat { background: var(--lighter_background); border-radius: 18px; padding: 14px; }
+.stat .v { font-size: 30px; color: var(--bright_foreground); }
+.stat .v small { font-size: 14px; color: var(--dark_foreground); }
+.stat .s { font-size: 13px; color: var(--dark_foreground); margin-top: 2px; }
+.bar { height: 6px; border-radius: 3px; background: var(--selection); overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+
+/* Sliders */
+.slider { display: flex; align-items: center; gap: 10px; }
+.slider button { width: 48px; height: 48px; padding: 0; font-size: 22px; flex: none; }
+.slider button.muted { color: var(--red); }
+.slider input { flex: 1; min-width: 0; height: 44px; -webkit-appearance: none; appearance: none; background: none; }
+.slider input::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--accent) var(--fill, 0%), var(--selection) var(--fill, 0%)); }
+.slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: var(--bright_foreground); }
+.slider output { width: 52px; text-align: right; font-size: 15px; color: var(--bright_foreground); }
+.app-row img, .app-row .noicon { width: 28px; height: 28px; flex: none; border-radius: 6px; }
+select { width: 100%; padding: 12px; border-radius: 12px; border: 0; background: var(--selection); }
+
+/* Today */
+.event { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--selection); }
+.event:first-of-type { border-top: 0; }
+.event i { width: 4px; border-radius: 2px; flex: none; }
+.event .when { width: 64px; flex: none; font-size: 13px; color: var(--dark_foreground); }
+.event .what { color: var(--bright_foreground); }
+.event .where { font-size: 13px; color: var(--dark_foreground); }
+.event.past { opacity: .45; }
+.day { font-size: 13px; color: var(--accent); margin-top: 6px; }
+#timer-left { font-size: 60px; text-align: center; color: var(--bright_foreground); }
+#timer-phase { text-align: center; color: var(--accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { flex: 1 0 28%; }
+.notice { display: flex; gap: 10px; padding: 10px 0; border-top: 1px solid var(--selection); }
+.notice:first-of-type { border-top: 0; }
+.notice img, .notice .noicon { width: 32px; height: 32px; border-radius: 8px; flex: none; background: var(--selection); }
+.notice .t { color: var(--bright_foreground); }
+.notice .b { font-size: 13px; color: var(--foreground); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.notice .x { background: none; padding: 4px 8px; font-size: 20px; align-self: flex-start; color: var(--dark_foreground); }
+
+/* Deck */
+#deck-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+#deck-grid button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 6px; font-size: 13px; min-height: 96px; }
+#deck-grid button b { font-size: 30px; font-weight: normal; color: var(--accent); line-height: 1; }
+#deck-grid button.rec b { color: var(--red); }
+
+/* More */
+dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+dt { color: var(--dark_foreground); }
+dd { margin: 0; color: var(--bright_foreground); text-align: right; }
+.proc { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--selection); font-size: 14px; }
+.proc:first-of-type { border-top: 0; }
+.proc button { padding: 8px 12px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header><h1>Desk</h1><span id="status">…</span></header>
+<main>
+  <!-- Pairing: shown until this phone has its own key. -->
+  <section class="page" id="install">
+    <div class="screen">
+      <div class="big g">&#xF0121;</div>
+      <h2>Add Desk to your Home Screen</h2>
+      <ol class="steps">
+        <li>Tap the <b>Share</b> button in Safari.</li>
+        <li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+        <li>Open <b>Desk</b> from your Home Screen and pair it there.</li>
+      </ol>
+      <p class="note">The Home Screen app keeps its own storage, so pairing in Safari wouldn't carry over.</p>
+      <button id="pair-anyway">Pair in Safari instead</button>
+    </div>
+  </section>
+
+  <section class="page" id="pair">
+    <div class="screen">
+      <h2>Pair this phone</h2>
+      <p class="note">On the tablet, open <b>Power</b> and tap <b>Pair a phone</b>. Type the code it shows.</p>
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      <input id="pair-name" maxlength="40" value="iPhone" aria-label="Name for this phone">
+      <button class="primary" id="pair-go">Pair</button>
+      <p class="note" id="pair-note"></p>
+    </div>
+  </section>
+
+  <section class="page" id="offline">
+    <div class="screen">
+      <div class="big g">&#xF0425;</div>
+      <h2 id="offline-title">Can't reach the PC</h2>
+      <p class="note" id="offline-note"></p>
+      <button class="primary" id="wake" hidden>Turn on PC</button>
+      <button id="retry">Try again</button>
+    </div>
+  </section>
+
+  <!-- Home -->
+  <section class="page" id="home">
+    <div class="card" id="pc">
+      <b class="g">&#xF0425;</b>
+      <div class="grow"><div class="title">PC is on</div><div class="note" id="uptime"></div></div>
+    </div>
+
+    <div class="two">
+      <button class="tile" id="play"><b class="g">&#xF0297;</b>Play on iPhone</button>
+      <button class="tile" id="monitor"><b class="g">&#xF0379;</b><span>Tablet screen</span><small id="monitor-state"></small></button>
+    </div>
+
+    <div class="card" id="media-card">
+      <div class="row" id="media">
+        <div id="art" class="g">&#xF0387;</div>
+        <div class="grow"><div id="media-title" class="ellipsis">Nothing playing</div><div id="media-artist" class="ellipsis"></div></div>
+      </div>
+      <div class="controls" id="media-controls">
+        <button data-media="Previous" class="g">&#xF04AE;</button>
+        <button data-media="PlayPause" class="g primary" id="playpause">&#xF040A;</button>
+        <button data-media="Next" class="g">&#xF04AD;</button>
+      </div>
+      <div class="slider">
+        <button class="g" id="mute">&#xF057E;</button>
+        <input type="range" id="volume" min="0" max="150" step="1">
+        <output id="volume-out"></output>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="label">CPU</div><div class="v" id="cpu"></div><div class="s" id="cpu-s"></div></div>
+      <div class="stat"><div class="label">GPU</div><div class="v" id="gpu"></div><div class="s" id="gpu-s"></div></div>
+      <div class="stat"><div class="label">Memory</div><div class="v" id="mem"></div><div class="bar"><i id="mem-bar"></i></div></div>
+      <div class="stat"><div class="label">VRAM</div><div class="v" id="vram"></div><div class="bar"><i id="vram-bar"></i></div></div>
+      <div class="stat" style="grid-column: span 2"><div class="label">Network</div><div class="v" id="net"></div></div>
+    </div>
+
+    <div class="label">Power</div>
+    <div class="two">
+      <button class="tile" data-do="lock"><b class="g">&#xF033E;</b>Lock<small>Tap</small></button>
+      <button class="tile" data-do="screensaver"><b class="g">&#xF1104;</b>Screensaver<small>Tap</small></button>
+      <button class="tile hold" data-hold="suspend" id="suspend"><b class="g">&#xF04B2;</b>Suspend<small>Hold</small></button>
+      <button class="tile hold" data-hold="logout"><b class="g">&#xF0343;</b>Log out<small>Hold</small></button>
+      <button class="tile hold" data-hold="reboot"><b class="g">&#xF0709;</b>Reboot<small>Hold</small></button>
+      <button class="tile hold" data-hold="firmware" id="firmware"><b class="g">&#xF061A;</b>Reboot to BIOS<small>Hold</small></button>
+      <button class="tile hold danger" data-hold="shutdown" style="grid-column: span 2"><b class="g">&#xF0425;</b>Shut down<small>Hold</small></button>
+    </div>
+  </section>
+
+  <!-- Today -->
+  <section class="page" id="today">
+    <div class="card">
+      <div class="row"><div class="label grow">Timer</div></div>
+      <div id="timer-left">0:00</div>
+      <div id="timer-phase">Pick a length</div>
+      <div class="chips" id="timer-pick">
+        <button data-do="timer-start" data-arg="5">5 min</button>
+        <button data-do="timer-start" data-arg="10">10 min</button>
+        <button data-do="timer-start" data-arg="25">25 min</button>
+        <button class="primary" data-do="timer-pomodoro" style="flex-basis: 100%">Pomodoro · 25 + 5</button>
+      </div>
+      <div class="chips" id="timer-run" hidden>
+        <button id="timer-pause">Pause</button>
+        <button data-do="timer-add" data-arg="1">+1 min</button>
+        <button data-do="timer-add" data-arg="5">+5 min</button>
+        <button data-do="timer-skip" id="timer-skip">Skip</button>
+        <button data-do="timer-stop">Stop</button>
+      </div>
+    </div>
+    <div class="card">
+      <div class="row"><div class="label grow">Agenda</div><button data-do="calendar-refresh">Refresh</button></div>
+      <div id="agenda"></div>
+      <div class="note" id="calendar-errors"></div>
+    </div>
+    <div class="card">
+      <div class="row"><div class="label grow">Notifications</div><button data-do="notices-clear">Clear all</button></div>
+      <div id="notices"></div>
+    </div>
+  </section>
+
+  <!-- Audio -->
+  <section class="page" id="audio">
+    <div class="card">
+      <div class="label">Output</div>
+      <select id="output"></select>
+      <div class="slider">
+        <button class="g" id="mute2">&#xF057E;</button>
+        <input type="range" id="volume2" min="0" max="150" step="1">
+        <output id="volume2-out"></output>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label">Microphone</div>
+      <select id="input"></select>
+      <div class="slider">
+        <button class="g" id="mic-mute">&#xF036C;</button>
+        <input type="range" id="mic" min="0" max="150" step="1">
+        <output id="mic-out"></output>
+      </div>
+    </div>
+    <div class="card">
+      <div class="label">Apps</div>
+      <div id="apps"></div>
+    </div>
+  </section>
+
+  <!-- Deck -->
+  <section class="page" id="deck">
+    <div class="label">Capture</div>
+    <div id="deck-grid" class="capture">
+    </div>
+    <div class="label">Buttons</div>
+    <div id="deck-buttons" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;"></div>
+    <div class="note" id="deck-note"></div>
+  </section>
+
+  <!-- More -->
+  <section class="page" id="more">
+    <div class="card">
+      <div class="label">System</div>
+      <dl id="about"></dl>
+    </div>
+    <div class="card">
+      <div class="row"><div class="label grow">Busiest apps</div></div>
+      <div id="procs"></div>
+      <div class="note">Hold End for a second to close an app.</div>
+    </div>
+    <div class="card">
+      <div class="row"><div class="label grow">Updates</div><button data-do="updates-check" id="updates-check">Check</button></div>
+      <div class="note" id="updates"></div>
+    </div>
+    <div class="card">
+      <div class="row"><div class="label grow">Network</div><button data-do="speedtest" id="speed-go">Speed test</button></div>
+      <dl id="network"></dl>
+    </div>
+    <div class="card">
+      <div class="label">This phone</div>
+      <div class="note" id="phone-note"></div>
+      <button id="shortcut-help">Set up Play on iPhone</button>
+      <button class="hold danger" id="unpair">Unpair this phone · hold</button>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-page="home" class="shown"><b class="g">&#xF02DC;</b>Home</button>
+  <button data-page="today"><b class="g">&#xF00F6;</b>Today<i id="notice-dot"></i></button>
+  <button data-page="audio"><b class="g">&#xF066A;</b>Audio</button>
+  <button data-page="deck"><b class="g">&#xF003B;</b>Deck</button>
+  <button data-page="more"><b class="g">&#xF035B;</b>More</button>
+</nav>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const setText = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
+const VOLUME_MAX = 150, HOLD = 1200;
+const store = {
+  get token() { return localStorage.getItem("desk-token"); },
+  get wake() { return localStorage.getItem("desk-wake"); },
+  get tablet() { return localStorage.getItem("desk-tablet"); },
+  save(keys) {
+    localStorage.setItem("desk-token", keys.token);
+    localStorage.setItem("desk-wake", keys.wake);
+    if (keys.tablet) localStorage.setItem("desk-tablet", keys.tablet);
+  },
+  clear() { ["desk-token", "desk-wake", "desk-tablet"].forEach(k => localStorage.removeItem(k)); },
+};
+
+class Unpaired extends Error {}
+
+async function api(path, options = {}) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 6000);
+  try {
+    const r = await fetch(`/api${path}`, {
+      ...options, signal: stop.signal, cache: "no-store",
+      headers: { ...(options.headers || {}), Authorization: `Bearer ${store.token}`, "Content-Type": "application/json" },
+    });
+    if (r.status === 401) throw new Unpaired();
+    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    return r.headers.get("Content-Type")?.startsWith("application/json") ? r.json() : r.blob();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+const send = (name, arg) => api("/do", { method: "POST", body: JSON.stringify({ name, arg }) }).then(() => true, e => {
+  if (e instanceof Unpaired) unpaired();
+  return false;
+});
+
+// Images need the phone's key, so they are fetched and shown from memory.
+const images = new Map();
+function authImage(img, path) {
+  if (img.dataset.src === path) return;
+  img.dataset.src = path;
+  if (images.has(path)) { img.src = images.get(path); return; }
+  api(path).then(blob => {
+    const url = URL.createObjectURL(blob);
+    images.set(path, url);
+    if (img.dataset.src === path) img.src = url;
+  }, () => {});
+}
+
+// ---- Pages ----
+let page = "home";
+const PAGE_REFRESH = { today: refreshToday, audio: refreshMixer, deck: refreshDeck, more: refreshMore };
+function show(name) {
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("shown", p.id === name));
+}
+function go(name) {
+  page = name;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("shown", b.dataset.page === name));
+  if (mode === "online") {
+    show(name);
+    window.scrollTo(0, 0);
+    PAGE_REFRESH[name]?.();
+  }
+}
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => go(b.dataset.page)));
+
+// ---- Modes: install, pair, online, offline ----
+let mode = "";
+function setMode(m) {
+  mode = m;
+  $("nav").hidden = m !== "online";
+  if (m === "online") go(page);
+  else show(m);
+}
+function status(text, kind) {
+  setText($("#status"), text);
+  $("#status").className = kind || "";
+}
+
+const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+function unpaired() {
+  store.clear();
+  status("Not paired", "bad");
+  setMode(standalone || sessionStorage.getItem("pair-anyway") ? "pair" : "install");
+}
+$("#pair-anyway").addEventListener("click", () => { sessionStorage.setItem("pair-anyway", "1"); setMode("pair"); });
+
+$("#code").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); });
+$("#pair-go").addEventListener("click", async () => {
+  const code = $("#code").value;
+  if (code.length !== 6) return setText($("#pair-note"), "The code has 6 digits.");
+  $("#pair-go").disabled = true;
+  setText($("#pair-note"), "Pairing…");
+  try {
+    const r = await fetch("/api/pair", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, name: $("#pair-name").value || "iPhone" }),
+    });
+    if (r.status === 401) throw new Error("That code didn't work. Codes last 2 minutes and allow a few tries; show a new one on the tablet.");
+    if (!r.ok) throw new Error("The PC refused the pairing.");
+    store.save(await r.json());
+    $("#code").value = "";
+    setText($("#pair-note"), "");
+    refresh();
+  } catch (e) {
+    setText($("#pair-note"), e.message.includes("fetch") ? "Can't reach the PC. Check that Tailscale is on." : e.message);
+  }
+  $("#pair-go").disabled = false;
+});
+
+// ---- Turning the PC on ----
+// While the PC is off, only the tablet at home can wake it. Safari can't call the tablet from
+// this page, so the tablet's own small page opens, with this phone's wake key after the #.
+function wakeUrl() {
+  const args = new URLSearchParams({ key: store.wake || "", app: location.origin + "/" });
+  return `http://${store.tablet}:8780/#${args}`;
+}
+$("#wake").addEventListener("click", () => { location.href = wakeUrl(); });
+$("#retry").addEventListener("click", () => { failures = 1; refresh(); });
+
+function showOffline() {
+  status("Offline", "bad");
+  setMode("offline");
+  const canWake = !!(store.tablet && store.wake);
+  $("#wake").hidden = !canWake;
+  setText($("#offline-title"), "Can't reach the PC");
+  setText($("#offline-note"), canWake
+    ? "It may be off or asleep. The tablet at home can turn it on. If Tailscale is off on this phone, turn it on first."
+    : "Check that Tailscale is on, on this phone and the PC.");
+}
+
+// ---- Live state ----
+let failures = 0, busy = false, last = null;
+async function refresh() {
+  if (busy || document.hidden) return;
+  if (!store.token) return unpaired();
+  busy = true;
+  try {
+    const s = await api("/state");
+    failures = 0;
+    if (mode !== "online") {
+      setMode("online");
+      loadInfo();
+    }
+    status("PC on", "ok");
+    render(s);
+  } catch (e) {
+    if (e instanceof Unpaired) unpaired();
+    else if (++failures >= 2 || mode !== "online") showOffline();
+  }
+  busy = false;
+}
+
+async function loadInfo() {
+  try {
+    const info = await api("/info");
+    if (info.tablet) localStorage.setItem("desk-tablet", info.tablet);
+  } catch (e) {}
+}
+
+function applyTheme(theme) {
+  if (!theme) return;
+  for (const [k, v] of Object.entries(theme)) {
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) document.documentElement.style.setProperty(`--${k}`, v);
+  }
+  document.querySelector("meta[name=theme-color]").content = theme.background || "#1a1b26";
+}
+
+const pct = v => `${Math.round(v)}<small>%</small>`;
+const speed = b => b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB/s` : `${Math.round(b / 1024)} KB/s`;
+let noticeKey = Number(localStorage.getItem("seen-notice") || 0);
+
+function render(s) {
+  last = s;
+  applyTheme(s.theme);
+  $("#cpu").innerHTML = pct(s.cpu.use);
+  setText($("#cpu-s"), s.cpu.temp ? `${s.cpu.temp} °C` : "");
+  if (s.gpu) {
+    $("#gpu").innerHTML = pct(s.gpu.use);
+    setText($("#gpu-s"), [s.gpu.temp && `${s.gpu.temp} °C`, s.gpu.power && `${s.gpu.power} W`].filter(Boolean).join(" · "));
+    $("#vram").innerHTML = `${s.gpu.used.toFixed(1)}<small> / ${Math.round(s.gpu.total)} GB</small>`;
+    $("#vram-bar").style.width = `${100 * s.gpu.used / s.gpu.total}%`;
+  }
+  $("#mem").innerHTML = `${s.mem.used.toFixed(1)}<small> / ${Math.round(s.mem.total)} GB</small>`;
+  $("#mem-bar").style.width = `${100 * s.mem.used / s.mem.total}%`;
+  $("#net").innerHTML = `↓ ${speed(s.net.down)} <small>·</small> ↑ ${speed(s.net.up)}`;
+  setText($("#monitor-state"), s.monitor ? "Monitor" : "Dashboard");
+  $("#monitor").classList.toggle("on", s.monitor);
+
+  renderMedia(s.media);
+  volume.show(s.audio.out.level, s.audio.out.muted);
+  volume2.show(s.audio.out.level, s.audio.out.muted);
+  mic.show(s.audio.mic.level, s.audio.mic.muted);
+  renderTimer(s.timer);
+  $("#notice-dot").classList.toggle("on", s.noticeKey > noticeKey && page !== "today");
+  if (page === "today" && s.noticeKey > noticeKey) {
+    noticeKey = s.noticeKey;
+    localStorage.setItem("seen-notice", noticeKey);
+  }
+  const rec = document.querySelector("#deck-grid [data-do=record]");
+  if (rec) {
+    rec.classList.toggle("rec", s.recording);
+    setText(rec.querySelector("span"), s.recording ? "Stop recording" : "Record screen");
+  }
+}
+
+function renderMedia(m) {
+  setText($("#media-title"), m ? m.title : "Nothing playing");
+  setText($("#media-artist"), m ? m.artist : "");
+  const art = $("#art");
+  if (m && m.art) {
+    if (m.art.startsWith("https://")) art.style.backgroundImage = `url("${m.art.replace(/["\\]/g, "")}")`;
+    else if (art.dataset.src !== m.art) {
+      art.dataset.src = m.art;
+      api(m.art).then(b => { art.style.backgroundImage = `url(${URL.createObjectURL(b)})`; }, () => {});
+    }
+    art.textContent = "";
+  } else {
+    art.style.backgroundImage = "";
+    art.dataset.src = "";
+    art.textContent = String.fromCodePoint(0xF0387);
+  }
+  const controls = m ? m.controls : [];
+  document.querySelectorAll("[data-media]").forEach(b => { b.disabled = !controls.includes(b.dataset.media); });
+  setText($("#playpause"), String.fromCodePoint(m && m.playing ? 0xF03E4 : 0xF040A));
+}
+document.querySelectorAll("[data-media]").forEach(b => b.addEventListener("click", async () => {
+  if (!last || !last.media) return;
+  await send("media", [last.media.player, b.dataset.media]);
+  setTimeout(refresh, 300);
+}));
+
+// A slider shows the level the finger sets, and ignores the PC's older reading for a moment after.
+function slider(input, out, muteButton, action, muteAction, glyphs) {
+  const s = { until: 0 };
+  const paint = v => {
+    input.style.setProperty("--fill", `${100 * v / VOLUME_MAX}%`);
+    setText(out, `${v}%`);
+  };
+  s.show = (level, muted) => {
+    if (muteButton) {
+      muteButton.classList.toggle("muted", muted);
+      setText(muteButton, String.fromCodePoint(muted ? glyphs[1] : glyphs[0]));
+    }
+    if (Date.now() < s.until) return;
+    input.value = level;
+    paint(level);
+  };
+  let pending = null, sending = false;
+  const flush = async () => {
+    if (sending || pending === null) return;
+    sending = true;
+    const v = pending;
+    pending = null;
+    await send(action, v);
+    sending = false;
+    flush();
+  };
+  input.addEventListener("input", () => {
+    s.until = Date.now() + 1500;
+    paint(Number(input.value));
+    pending = Number(input.value);
+    flush();
+  });
+  if (muteButton) muteButton.addEventListener("click", async () => { await send(muteAction); setTimeout(refresh, 200); });
+  return s;
+}
+const volume = slider($("#volume"), $("#volume-out"), $("#mute"), "volume", "mute", [0xF057E, 0xF0581]);
+const volume2 = slider($("#volume2"), $("#volume2-out"), $("#mute2"), "volume", "mute", [0xF057E, 0xF0581]);
+const mic = slider($("#mic"), $("#mic-out"), $("#mic-mute"), "mic-volume", "mic", [0xF036C, 0xF036D]);
+
+// ---- Buttons and hold-to-confirm ----
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-do]");
+  if (!b || b.disabled) return;
+  const arg = b.dataset.arg === undefined ? undefined : /^\d+$/.test(b.dataset.arg) ? Number(b.dataset.arg) : b.dataset.arg;
+  b.disabled = true;
+  await send(b.dataset.do, arg);
+  b.disabled = false;
+  setTimeout(() => { refresh(); PAGE_REFRESH[page]?.(); }, 300);
+});
+
+function holdable(button, done) {
+  let timer = null;
+  const cancel = () => { clearTimeout(timer); timer = null; button.classList.remove("holding"); };
+  button.addEventListener("pointerdown", () => {
+    if (button.disabled) return;
+    button.classList.add("holding");
+    navigator.vibrate?.(10);
+    timer = setTimeout(() => { cancel(); done(); }, HOLD);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => button.addEventListener(ev, cancel));
+  button.addEventListener("contextmenu", e => e.preventDefault());
+}
+document.querySelectorAll("[data-hold]").forEach(b => holdable(b, async () => {
+  await send(b.dataset.hold);
+  status("Sent", "ok");
+}));
+
+$("#monitor").addEventListener("click", async () => {
+  await send(last && last.monitor ? "monitor-off" : "monitor");
+  setTimeout(refresh, 1500);
+});
+
+// Moonlight has no link of its own, so a one-step Shortcut named "Moonlight" opens it.
+$("#play").addEventListener("click", () => { location.href = "shortcuts://run-shortcut?name=Moonlight"; });
+$("#shortcut-help").addEventListener("click", () => alert(
+  "Play on iPhone opens Moonlight through a Shortcut:\n\n" +
+  "1. Install Moonlight from the App Store and add your PC in it.\n" +
+  "2. Open the Shortcuts app, tap +, add the action \"Open App\", and choose Moonlight.\n" +
+  "3. Name the shortcut exactly: Moonlight\n\n" +
+  "Away from home, turn on Tailscale and add the PC in Moonlight by its Tailscale name."));
+
+// ---- Timer ----
+let timerState = null, timerAt = 0;
+function renderTimer(t) {
+  timerState = t;
+  timerAt = Date.now();
+  paintTimer();
+}
+function paintTimer() {
+  const t = timerState;
+  const running = !!(t && t.kind);
+  const left = !running ? 0 : t.paused ? t.left : Math.max(0, t.left - (Date.now() - timerAt) / 1000);
+  const m = Math.floor(left / 60), sec = Math.floor(left % 60);
+  setText($("#timer-left"), running ? `${m}:${String(sec).padStart(2, "0")}` : "0:00");
+  setText($("#timer-phase"), !running ? (t && t.alert ? t.alert : "Pick a length")
+    : t.phase === "focus" ? `Focus · round ${t.round}` : t.phase === "break" ? "Break" : t.paused ? "Paused" : "Timer");
+  $("#timer-pick").hidden = running;
+  $("#timer-run").hidden = !running;
+  $("#timer-skip").hidden = !(running && t.kind === "pomodoro");
+  setText($("#timer-pause"), running && t.paused ? "Resume" : "Pause");
+}
+setInterval(paintTimer, 1000);
+$("#timer-pause").addEventListener("click", async () => {
+  await send(timerState && timerState.paused ? "timer-resume" : "timer-pause");
+  refresh();
+});
+
+// ---- Today ----
+const clock = d => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const startOfDay = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+async function refreshToday() {
+  let t;
+  try { t = await api("/today"); } catch (e) { return; }
+  const list = $("#agenda");
+  list.textContent = "";
+  const now = Date.now() / 1000, today = startOfDay(new Date());
+  const shown = t.calendar.events.filter(e => e.endTs > today / 1000 && e.startTs < today / 1000 + 7 * 86400);
+  if (!t.calendar.configured) list.innerHTML = `<p class="note">No calendars yet. Add them in ~/.config/omarchy-tablet/calendars.toml on the PC.</p>`;
+  else if (!shown.length) list.innerHTML = `<p class="note">Nothing in the next week.</p>`;
+  let lastDay = "";
+  for (const e of shown) {
+    const start = new Date(Math.max(e.startTs * 1000, today));
+    const diff = startOfDay(start) - today;
+    const label = diff === 0 ? "Today" : diff === 86400000 ? "Tomorrow" : start.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+    if (label !== lastDay) {
+      lastDay = label;
+      const h = document.createElement("div");
+      h.className = "day";
+      h.textContent = label;
+      list.append(h);
+    }
+    const row = document.createElement("div");
+    row.className = "event" + (e.endTs <= now ? " past" : "");
+    row.innerHTML = `<i></i><div class="when"></div><div class="grow"><div class="what"></div><div class="where ellipsis"></div></div>`;
+    row.querySelector("i").style.background = e.color;
+    row.querySelector(".when").textContent = e.allDay ? "All day" : `${clock(new Date(e.startTs * 1000))}\n`;
+    if (!e.allDay) row.querySelector(".when").append(document.createElement("br"), clock(new Date(e.endTs * 1000)));
+    row.querySelector(".what").textContent = e.title;
+    row.querySelector(".where").textContent = e.location;
+    list.append(row);
+  }
+  const problems = t.calendar.calendars.filter(c => c.error).map(c => `${c.name}: ${c.error}`);
+  setText($("#calendar-errors"), problems.length ? `Couldn't load ${problems.join("; ")}` : "");
+
+  const box = $("#notices");
+  box.textContent = "";
+  if (!t.notices.length) box.innerHTML = `<p class="note">No notifications.</p>`;
+  for (const n of t.notices) {
+    const row = document.createElement("div");
+    row.className = "notice";
+    row.innerHTML = `<div class="noicon"></div><div class="grow"><div class="t ellipsis"></div><div class="b"></div></div><button class="x g">&#xF0156;</button>`;
+    if (n.icon) {
+      const img = document.createElement("img");
+      authImage(img, `/icon?${encodeURIComponent(n.icon)}`);
+      row.querySelector(".noicon").replaceWith(img);
+    }
+    row.querySelector(".t").textContent = n.title || n.app;
+    row.querySelector(".b").textContent = n.body;
+    row.querySelector(".x").addEventListener("click", async () => { await send("notice-dismiss", n.key); refreshToday(); });
+    row.querySelector(".grow").addEventListener("click", async () => { await send("notice-open", n.key); refreshToday(); });
+    box.append(row);
+  }
+}
+
+// ---- Audio ----
+const appSliders = new Map();
+async function refreshMixer() {
+  let m;
+  try { m = await api("/mixer"); } catch (e) { return; }
+  fillSelect($("#output"), m.outputs);
+  fillSelect($("#input"), m.inputs);
+  const box = $("#apps");
+  const keys = (m.apps || []).map(a => String(a.id));
+  for (const [id, row] of appSliders) if (!keys.includes(id)) { row.el.remove(); appSliders.delete(id); }
+  if (!m.apps || !m.apps.length) { box.innerHTML = `<p class="note">No apps are playing sound.</p>`; appSliders.clear(); return; }
+  box.querySelector("p")?.remove();
+  for (const a of m.apps) {
+    let row = appSliders.get(String(a.id));
+    if (!row) {
+      const el = document.createElement("div");
+      el.className = "app-row";
+      el.innerHTML = `<div class="row"><div class="noicon"></div><div class="grow ellipsis"></div></div>
+        <div class="slider"><button class="g"></button><input type="range" min="0" max="150" step="1"><output></output></div>`;
+      if (a.icon) {
+        const img = document.createElement("img");
+        authImage(img, `/icon?${encodeURIComponent(a.icon)}`);
+        el.querySelector(".noicon").replaceWith(img);
+      }
+      box.append(el);
+      const fresh = el.querySelector("input");
+      let pending = null, sending = false;
+      const flush = async () => {
+        if (sending || pending === null) return;
+        sending = true; const v = pending; pending = null;
+        await send("app-volume", [a.id, v]);
+        sending = false; flush();
+      };
+      fresh.addEventListener("input", () => {
+        row.until = Date.now() + 1500;
+        fresh.style.setProperty("--fill", `${100 * fresh.value / VOLUME_MAX}%`);
+        setText(el.querySelector("output"), `${fresh.value}%`);
+        pending = Number(fresh.value); flush();
+      });
+      el.querySelector(".slider button").addEventListener("click", async () => { await send("app-mute", a.id); refreshMixer(); });
+      row = { el, until: 0 };
+      appSliders.set(String(a.id), row);
+    }
+    setText(row.el.querySelector(".grow"), a.name);
+    const button = row.el.querySelector(".slider button");
+    button.classList.toggle("muted", a.muted);
+    setText(button, String.fromCodePoint(a.muted ? 0xF0581 : 0xF057E));
+    if (Date.now() > row.until) {
+      const input = row.el.querySelector("input");
+      input.value = a.level;
+      input.style.setProperty("--fill", `${100 * a.level / VOLUME_MAX}%`);
+      setText(row.el.querySelector("output"), `${a.level}%`);
+    }
+  }
+}
+function fillSelect(select, items) {
+  const key = JSON.stringify(items);
+  if (select.dataset.key === key) return;
+  select.dataset.key = key;
+  select.textContent = "";
+  for (const item of items) {
+    const o = document.createElement("option");
+    o.value = item.name;
+    o.textContent = item.label;
+    o.selected = item.on;
+    select.append(o);
+  }
+  select.disabled = items.length < 2;
+}
+$("#output").addEventListener("change", e => send("output", e.target.value).then(refreshMixer));
+$("#input").addEventListener("change", e => send("input", e.target.value).then(refreshMixer));
+
+// ---- Deck ----
+const CAPTURE = [
+  ["shot-full", 0xF0E51, "Screenshot"], ["shot-window", 0xF05AF, "Window shot"],
+  ["ocr", 0xF113A, "Copy text"], ["record", 0xF044A, "Record screen"],
+];
+(function buildCapture() {
+  const grid = $("#deck-grid");
+  for (const [action, glyph, label] of CAPTURE) {
+    const b = document.createElement("button");
+    b.dataset.do = action;
+    if (action === "record") b.dataset.arg = "screen";
+    b.innerHTML = `<b class="g"></b><span class="ellipsis"></span>`;
+    b.querySelector("b").textContent = String.fromCodePoint(glyph);
+    b.querySelector("span").textContent = label;
+    grid.append(b);
+  }
+})();
+async function refreshDeck() {
+  let d;
+  try { d = await api("/deck"); } catch (e) { return; }
+  const grid = $("#deck-buttons"), key = JSON.stringify(d);
+  if (grid.dataset.key === key) return;
+  grid.dataset.key = key;
+  grid.textContent = "";
+  d.buttons.forEach((b, i) => {
+    const el = document.createElement("button");
+    el.dataset.do = "deck";
+    el.dataset.arg = i;
+    el.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 6px;font-size:13px;min-height:96px";
+    el.innerHTML = `<b class="g" style="font-size:30px;font-weight:normal;line-height:1;color:var(--accent)"></b><span class="ellipsis" style="max-width:100%"></span>`;
+    el.querySelector("b").textContent = String.fromCodePoint(b.icon);
+    if (b.color) el.querySelector("b").style.color = b.color;
+    el.querySelector("span").textContent = b.label;
+    grid.append(el);
+  });
+  setText($("#deck-note"), d.error ? `deck.toml: ${d.error}` : d.custom ? "Buttons from deck.toml on the PC."
+    : "Example buttons. Make your own in ~/.config/omarchy-tablet/deck.toml on the PC.");
+}
+
+// ---- More ----
+const bytes = b => b >= 1073741824 ? `${(b / 1073741824).toFixed(1)} GB` : `${Math.round(b / 1048576)} MB`;
+const ago = t => { const s = Date.now() / 1000 - t; return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`; };
+function definitions(dl, rows) {
+  dl.textContent = "";
+  for (const [name, value] of rows) {
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = name;
+    dd.textContent = value;
+    dd.className = "ellipsis";
+    dl.append(dt, dd);
+  }
+}
+async function refreshMore() {
+  try {
+    const [s, p] = await Promise.all([api("/system"), api("/power")]);
+    const a = s.about, up = a.uptime;
+    definitions($("#about"), [
+      ["Name", a.host], ["Omarchy", a.omarchy], ["Kernel", a.kernel],
+      ["Up", `${up[0] ? `${up[0]} d ` : ""}${up[1]} h ${up[2]} min`], ["Load", a.load.map(x => x.toFixed(2)).join("  ")],
+      ...s.disks.map(d => [d.mount, `${bytes(d.used)} of ${bytes(d.total)}`]),
+    ]);
+    $("#suspend").disabled = !p.suspend;
+    $("#firmware").disabled = !p.firmware;
+    const box = $("#procs");
+    box.textContent = "";
+    for (const proc of s.cpu.slice(0, 6)) {
+      const row = document.createElement("div");
+      row.className = "proc";
+      row.innerHTML = `<div class="grow ellipsis"></div><div></div><button class="hold danger">End</button>`;
+      row.children[0].textContent = proc.name + (proc.count > 1 ? ` ×${proc.count}` : "");
+      row.children[1].textContent = `${proc.cpu.toFixed(1)}% · ${bytes(proc.mem)}`;
+      const end = row.querySelector("button");
+      end.disabled = !proc.kill;
+      holdable(end, async () => { await send("end-app", proc.name); refreshMore(); });
+      box.append(row);
+    }
+    const u = s.updates;
+    setText($("#updates"), u.checking ? "Checking…" : u.available ? `${u.items.length} updates are waiting. Run omarchy update on the PC.`
+      : u.checked ? `Up to date, checked ${ago(u.checked)}.` : "Not checked yet.");
+    $("#updates-check").disabled = u.checking;
+  } catch (e) {}
+  try {
+    const n = await api("/network"), sp = n.speed;
+    const lastPing = k => { const list = (n.pings || {})[k] || []; const v = list[list.length - 1]; return v == null ? "–" : `${v} ms`; };
+    definitions($("#network"), [
+      ["Connection", n.info.wifi ? "Wi-Fi" : `Cable${n.info.link ? ` · ${n.info.link} Mb/s` : ""}`],
+      ["Router", lastPing("router")], ["Internet", lastPing("internet")],
+      ["Public", n.public ? `${n.public.ip}${n.public.place ? ` · ${n.public.place}` : ""}` : "–"],
+      ["Speed test", sp.running ? `Running… ${sp.phase || ""}` : sp.error ? `Failed: ${sp.error}`
+        : sp.at ? `↓ ${sp.down} ↑ ${sp.up} Mb/s · ${ago(sp.at)}` : "Not run yet"],
+    ]);
+    $("#speed-go").disabled = sp.running;
+  } catch (e) {}
+  setText($("#phone-note"), `Paired with this PC. Turning it on goes through the tablet${store.tablet ? ` (${store.tablet})` : ""}.`);
+}
+holdable($("#unpair"), async () => {
+  try { await api("/unpair", { method: "POST", body: "{}" }); } catch (e) {}
+  unpaired();
+});
+
+// ---- Start ----
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+setInterval(refresh, 2500);
+setInterval(() => { if (mode === "online" && !document.hidden && (page === "audio" || page === "more")) PAGE_REFRESH[page](); }, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { failures = 1; refresh(); } });
+refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "Desk",
+  "short_name": "Desk",
+  "description": "Turn on, watch and control your PC",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1a1b26",
+  "theme_color": "#1a1b26",
+  "icons": [{ "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

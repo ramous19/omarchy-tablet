@@ -364,6 +364,19 @@ button:active { transform: scale(.95); background: var(--selection); }
 #alert b { font-size: 140px; font-weight: normal; color: var(--accent); animation: pulse 1.2s infinite; }
 #alert h1 { font-size: 64px; color: var(--bright_foreground); }
 #alert p { font-size: 22px; color: var(--dark_foreground); }
+#phones-panel { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, .7); }
+#phones-panel.on { display: flex; }
+#phones-panel .card { width: 760px; max-height: 92vh; overflow-y: auto; padding: 32px; gap: 20px; }
+#phones-panel h2 { margin: 0; font-size: 30px; color: var(--bright_foreground); }
+#phones-panel .note { font-size: 17px; line-height: 1.5; color: var(--dark_foreground); }
+#pair-code { font-size: 96px; letter-spacing: .25em; text-align: center; color: var(--accent); }
+#pair-left { text-align: center; font-size: 18px; color: var(--dark_foreground); }
+#phones-list .phone { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--selection); font-size: 19px; }
+#phones-list .phone div { flex: 1; min-width: 0; }
+#phones-list small { display: block; font-size: 14px; color: var(--dark_foreground); }
+#phones-panel .actions { display: flex; gap: 14px; }
+#phones-panel .actions button, #phones-list button { height: 60px; padding: 0 26px; font-size: 18px; border-radius: 16px; background: var(--selection); color: var(--foreground); }
+#phones-panel .actions button.on, #phones-list button.on { background: var(--accent); color: var(--background); }
 #nightclock { z-index: 10; gap: 18px; background: #000; color: var(--dark_foreground); }
 body.night #nightclock { display: flex; }
 #night-time { font-size: 220px; font-weight: bold; letter-spacing: -.05em; line-height: 1; opacity: .75; }
@@ -564,6 +577,11 @@ body.night #nightclock { display: flex; }
       <div class="chips"><button data-setting="night.on">On</button></div>
       <div id="night-status" class="label"></div>
     </div>
+    <div class="auto">
+      <div class="label">Phone app</div>
+      <div class="chips"><button id="phones-open">Phones</button></div>
+      <div id="phones-status" class="label"></div>
+    </div>
   </section>
   <button class="card tile" data-do="lock"><b>&#xF033E;</b>Lock<small>Tap</small></button>
   <button class="card tile" data-do="screensaver"><b>&#xF1104;</b>Screensaver<small>Tap</small></button>
@@ -578,6 +596,15 @@ body.night #nightclock { display: flex; }
 
 <div id="nightclock"><div id="night-time"></div><div id="night-date"></div><div id="night-next"></div></div>
 <div id="alert"><b>&#xF051B;</b><h1></h1><p>Tap to close</p></div>
+<div id="phones-panel">
+  <section class="card">
+    <h2>Phone app</h2>
+    <p class="note" id="phones-address"></p>
+    <div id="pair-box" hidden><div id="pair-code"></div><div id="pair-left"></div></div>
+    <div id="phones-list"></div>
+    <div class="actions"><button class="on" id="pair-start">Pair a phone</button><button id="phones-close">Close</button></div>
+  </section>
+</div>
 
 <div id="offline">
   <h1></h1>
@@ -1419,7 +1446,58 @@ function renderSettings() {
   setText($("#night-status"), `${pad(settings.night.from)}:00 to ${pad(settings.night.to)}:00, after 2 minutes untouched`);
 }
 
-const PAGE_REFRESH = { audio: refreshMixer, power: refreshPower, today: refreshToday, deck: refreshDeck,
+// ---- Phone app: pairing and paired phones ----
+let phonesTimer = null, removing = null;
+async function refreshPhones() {
+  let p;
+  try { p = await getJson("/phones"); } catch (e) { return; }
+  setText($("#phones-status"), p.phones.length ? `${p.phones.length} paired` : "None paired");
+  if (!$("#phones-panel").classList.contains("on")) return;
+  setText($("#phones-address"), p.address
+    ? `On your phone, turn on Tailscale and open https://${p.address} in Safari. Add it to the Home Screen, open it from there, and type the code shown here.`
+    : "Tailscale isn't running on the PC, so phones can't reach it.");
+  const code = p.code && p.code.until * 1000 > Date.now() ? p.code : null;
+  $("#pair-box").hidden = !code;
+  setText($("#pair-code"), code ? code.code : "");
+  setText($("#pair-left"), code ? `Type this on the phone. It works for ${Math.max(0, Math.round(code.until - Date.now() / 1000))} s.` : "");
+  setText($("#pair-start"), code ? "New code" : "Pair a phone");
+  const list = $("#phones-list"), key = JSON.stringify([p.phones, removing]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.textContent = "";
+  for (const phone of p.phones) {
+    const row = document.createElement("div");
+    row.className = "phone";
+    row.innerHTML = `<div><span class="ellipsis"></span><small></small></div><button></button>`;
+    row.querySelector("span").textContent = phone.name;
+    row.querySelector("small").textContent = `Paired ${new Date(phone.paired * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+      + (phone.seen ? `, last used ${ago(phone.seen)}` : "");
+    const remove = row.querySelector("button");
+    remove.textContent = removing === phone.id ? "Tap again to remove" : "Remove";
+    remove.classList.toggle("on", removing === phone.id);
+    remove.addEventListener("click", async () => {
+      if (removing !== phone.id) { removing = phone.id; return refreshPhones(); }
+      removing = null;
+      await send("phone-remove", phone.id);
+      refreshPhones();
+    });
+    list.append(row);
+  }
+}
+$("#phones-open").addEventListener("click", () => {
+  $("#phones-panel").classList.add("on");
+  refreshPhones();
+  phonesTimer = setInterval(refreshPhones, 1000);
+});
+$("#phones-close").addEventListener("click", async () => {
+  $("#phones-panel").classList.remove("on");
+  clearInterval(phonesTimer);
+  removing = null;
+  await send("pair-cancel");
+});
+$("#pair-start").addEventListener("click", async () => { await send("pair-start"); refreshPhones(); });
+
+const PAGE_REFRESH = { audio: refreshMixer, power: () => { refreshPower(); refreshPhones(); }, today: refreshToday, deck: refreshDeck,
   system: refreshSystem, network: refreshNetwork };
 
 function render(s) {

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Turn on PC</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+         gap: 20px; padding: 24px; box-sizing: border-box; text-align: center;
+         background: #1a1b26; color: #c0caf5; font: 17px -apple-system, system-ui, sans-serif; }
+  h1 { margin: 0; font-size: 28px; }
+  p { margin: 0; min-height: 3em; max-width: 320px; line-height: 1.4; color: #a9b1d6; }
+  button, a { display: block; width: 100%; max-width: 320px; padding: 18px; border: 0; border-radius: 16px;
+              font: 600 19px -apple-system, system-ui, sans-serif; text-decoration: none; box-sizing: border-box; }
+  button { background: #7aa2f7; color: #1a1b26; }
+  button:disabled { opacity: .4; }
+  a { background: #292e42; color: #c0caf5; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1 id="title">Desk</h1>
+<p id="note">Checking the PC…</p>
+<button id="wake" hidden>Turn on PC</button>
+<a id="back" hidden>Back to Desk</a>
+<script>
+// The phone app opens this page with its wake key after the #, which browsers never send.
+const args = new URLSearchParams(location.hash.slice(1));
+const key = args.get("key") || "";
+const app = args.get("app") || "";
+history.replaceState(null, "", location.pathname);
+const $ = id => document.getElementById(id);
+if (/^https:\/\/[a-z0-9.-]+\.ts\.net\/$/.test(app)) {
+  $("back").href = app;
+  $("back").hidden = false;
+}
+let wokenAt = 0;
+
+async function ask(path, method) {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 8000);
+  try {
+    const r = await fetch(path, { method, headers: { "X-Key": key }, signal: stop.signal, cache: "no-store" });
+    if (r.status === 401) throw new Error("key");
+    if (!r.ok) throw new Error(String(r.status));
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function check() {
+  let pc;
+  try {
+    pc = await ask("/pc", "GET");
+  } catch (e) {
+    $("title").textContent = "Desk";
+    $("note").textContent = e.message === "key"
+      ? "This phone isn't paired anymore. Pair it again from the tablet."
+      : "The tablet didn't answer. Check that it is on, with Wi-Fi and Tailscale.";
+    $("wake").hidden = true;
+    return;
+  }
+  const waiting = wokenAt && Date.now() - wokenAt < 120000;
+  $("title").textContent = pc.on ? "PC is on" : waiting ? "Turning on the PC…" : "PC is off";
+  $("note").textContent = pc.on ? "Go back to Desk to use it."
+    : waiting ? "If its disk is encrypted, type the password on the PC to continue."
+    : wokenAt ? "The PC didn't answer. If it stays off, check Wake-on-LAN in its BIOS." : "";
+  $("wake").hidden = pc.on;
+  $("wake").disabled = !!waiting;
+}
+
+$("wake").addEventListener("click", async () => {
+  $("wake").disabled = true;
+  try {
+    await ask("/wake", "POST");
+    wokenAt = Date.now();
+  } catch (e) {
+    $("note").textContent = "The tablet couldn't send the wake signal.";
+  }
+  check();
+});
+
+if (key) {
+  check();
+  setInterval(check, 4000);
+} else {
+  $("note").textContent = "Open this from the Desk app on your phone.";
+}
+</script>
+</body>
+</html>

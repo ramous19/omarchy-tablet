@@ -1,15 +1,22 @@
 // Runs on the tablet, started over adb, and keeps running when the PC turns off.
 // It lets the dashboard check whether the PC is on and wake it, which a web page can't do itself.
+// Paired phones can do the same over Tailscale, from anywhere, while the PC itself is off.
 //
 // Usage: desk-helper <PC's MAC> <PC's IP> <broadcast address:port>
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"crypto/subtle"
+	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/exec"
 	"strings"
@@ -19,7 +26,40 @@ import (
 const (
 	dashboard = "localhost:8777"
 	listen    = "127.0.0.1:8778"
+	// Phones reach this port over Tailscale only.
+	phoneListen = ":8780"
+	// The PC writes one SHA-256 hash per paired phone's wake key here.
+	keysFile = "/data/local/tmp/desk-helper.keys"
 )
+
+//go:embed wake.html
+var wakePage []byte
+
+// Tailscale gives every device an address in 100.64.0.0/10.
+var tailnet = netip.MustParsePrefix("100.64.0.0/10")
+
+func fromTailnet(r *http.Request) bool {
+	addr, err := netip.ParseAddrPort(r.RemoteAddr)
+	return err == nil && tailnet.Contains(addr.Addr().Unmap())
+}
+
+func knownKey(key string) bool {
+	if len(key) < 32 || len(key) > 100 {
+		return false
+	}
+	sum := sha256.Sum256([]byte(key))
+	want := []byte(hex.EncodeToString(sum[:]))
+	f, err := os.Open(keysFile)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	found := 0
+	for lines := bufio.NewScanner(f); lines.Scan(); {
+		found |= subtle.ConstantTimeCompare(want, []byte(strings.TrimSpace(lines.Text())))
+	}
+	return found == 1
+}
 
 func isOn(pc string) bool {
 	return exec.Command("ping", "-c", "1", "-W", "2", pc).Run() == nil
@@ -102,6 +142,50 @@ func main() {
 	}
 	handle("/pc", http.MethodGet, func() (any, error) { return map[string]bool{"on": isOn(pc)}, nil })
 	handle("/wake", http.MethodPost, func() (any, error) { return struct{}{}, wake(mac, broadcast) })
+
+	// For phones: the page that turns the PC on, and the two requests behind it. They need a
+	// paired phone's wake key, and only answer addresses on the Tailscale network.
+	phone := http.NewServeMux()
+	phoneHandle := func(path, method string, reply func() (any, error)) {
+		phone.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			if !fromTailnet(r) || r.Method != method {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			if !knownKey(r.Header.Get("X-Key")) {
+				time.Sleep(time.Second)
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			body, err := reply()
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			json.NewEncoder(w).Encode(body)
+		})
+	}
+	phone.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if !fromTailnet(r) || r.URL.Path != "/" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Write(wakePage)
+	})
+	phoneHandle("/pc", http.MethodGet, func() (any, error) { return map[string]bool{"on": isOn(pc)}, nil })
+	phoneHandle("/wake", http.MethodPost, func() (any, error) { return struct{}{}, wake(mac, broadcast) })
+	go func() {
+		// Tailscale can start after the helper, so keep trying.
+		for {
+			log.Print(http.ListenAndServe(phoneListen, phone))
+			time.Sleep(10 * time.Second)
+		}
+	}()
 
 	go leaveMonitor(pc)
 	log.Fatal(http.ListenAndServe(listen, nil))

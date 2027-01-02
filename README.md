@@ -19,6 +19,8 @@ companion for your PC.
 - **Webcam:** the tablet's front or back camera, as a normal webcam on the PC.
 - **Power button:** turn the PC on from the tablet when it is off.
 - **Bar widget:** switch between monitor and dashboard, and see the battery and webcam.
+- **Phone app:** turn the PC on or off, see its stats, control media, volume and the timer, and
+  press Deck buttons from your phone, at home or away, over [Tailscale](https://tailscale.com).
 
 <p><img src="audio.png" alt="The audio page" width="49%"> <img src="power.png" alt="The power page" width="49%"></p>
 
@@ -31,6 +33,8 @@ Monitor    Hyprland headless output ─▶ Sunshine ─▶ Wi-Fi ─▶ Moonligh
 Dashboard  dashboard/server.py ◀─▶ USB (adb reverse) ◀─▶ Chrome on the tablet
 Webcam     tablet camera ─▶ Chrome's live encoder ─▶ USB ─▶ ffmpeg ─▶ /dev/video10
 Power on   dashboard's offline copy ─▶ helper on the tablet ─▶ Wi-Fi ─▶ Wake-on-LAN
+Phone      phone app ─▶ Tailscale ─▶ tailscale serve (https) ─▶ dashboard/server.py
+Phone, PC off  phone app's offline copy ─▶ Tailscale ─▶ helper on the tablet ─▶ Wake-on-LAN
 ```
 
 Built and tested on a Lenovo Tab P10 (TB-X705L, Android 8.1, 1920x1200) with an AMD processor
@@ -172,6 +176,40 @@ and change it. Each button can run a program, run a line in bash, type text, pre
 open a link or switch workspace; the file explains each one. The page picks up changes when you
 open it.
 
+### Set up the phone app (optional)
+
+The phone app is a web app you add to your phone's Home Screen. It reaches the PC over
+[Tailscale](https://tailscale.com), a private network of your own devices, so it works away from
+home too and nothing is opened on your router.
+
+1. Install Tailscale on the PC and sign in, then let your user manage it and publish the app on
+   your Tailscale network only:
+
+   ```bash
+   omarchy pkg add tailscale
+   sudo systemctl enable --now tailscaled
+   sudo tailscale set --operator=$USER
+   tailscale up
+   tailscale serve --bg --https=443 http://127.0.0.1:8779
+   ```
+
+   The first `tailscale serve` asks you to turn on Serve and HTTPS for your network, with a link.
+2. Install Tailscale on your phone and on the tablet, signed in to the same account. On the
+   tablet, turn on **Always-on VPN** for Tailscale in Android's VPN settings, so the phone can
+   reach it to turn the PC on.
+3. On the tablet's **Power** page, tap **Phones**. It shows the app's address. Open it in Safari on
+   the phone, tap **Share**, **Add to Home Screen**, and open **Desk** from the Home Screen.
+4. On the tablet, tap **Pair a phone** and type the 6-digit code into the phone. The code works for
+   two minutes. Each phone gets its own keys, and **Phones** can remove any of them.
+
+**Play on iPhone** opens [Moonlight](https://apps.apple.com/app/moonlight-game-streaming/id1000551566)
+through a Shortcut, as Moonlight has no link of its own: in the Shortcuts app, make one named
+`Moonlight` with the single action **Open App**, Moonlight. Add the PC in Moonlight by its
+Tailscale name to stream away from home too.
+
+While the PC is off, the app still opens, and **Turn on PC** asks the tablet to wake it. The PC's
+disk password, if it has one, still has to be typed on the PC.
+
 ## Use
 
 Click the tablet icon in the bar for the card, or right-click it to switch modes at once. The bar
@@ -235,7 +273,11 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 | `dashboard/network.py` | Traffic, latency and the speed test for the Network page |
 | `config/deck.toml` | The Deck page's buttons, until you copy it to `~/.config/omarchy-tablet` |
 | `dashboard/sw.js` | Keeps a copy of the dashboard on the tablet for when the PC is off |
-| `helper/main.go` | The tablet's helper that turns the PC on |
+| `dashboard/phone.html` | The phone app |
+| `dashboard/phones.py` | Pairing phones, and their keys |
+| `dashboard/phone-sw.js` | Keeps a copy of the phone app on the phone for when the PC is off |
+| `helper/main.go` | The tablet's helper that turns the PC on, for the dashboard and paired phones |
+| `helper/wake.html` | The helper's page that a paired phone opens to turn the PC on |
 | `tablet/charge-limit.sh` | The rooted tablet's boot script that stops charging at the limit |
 | `tablet/desk-helper.sh` | The rooted tablet's boot script that starts the helper |
 | `bin/tablet-monitor` | Switching between monitor and dashboard |
@@ -254,7 +296,8 @@ omarchy plugin enable io.github.ramous19.tablet
 | After changing | Run |
 |---|---|
 | `index.html` | `tablet-monitor dashboard` |
-| `helper/main.go` | `install.sh --wake` |
+| `phone.html` | Close and reopen the app on the phone |
+| `helper/main.go` or `wake.html` | `install.sh --wake` |
 | `server.py` or another `.py` file | `systemctl --user restart desk-dashboard` |
 | anything in `plugin/` | `omarchy restart shell` |
 
@@ -273,6 +316,9 @@ sudo rm /etc/modprobe.d/tablet-camera.conf /etc/modules-load.d/tablet-camera.con
 
 If you let the tablet turn the PC on, also delete `~/.local/share/omarchy-tablet` and run
 `nmcli connection modify "<your wired connection>" 802-3-ethernet.wake-on-lan default`.
+
+If you set up the phone app, run `tailscale serve --https=443 off`, and remove Tailscale if you
+don't use it otherwise: `sudo systemctl disable --now tailscaled`, `omarchy pkg remove tailscale`.
 
 If you set a charge limit, remove it with
 `adb shell "su -c 'rm /data/adb/service.d/charge-limit.sh /data/adb/charge-limit.*'"` and restart
@@ -296,6 +342,12 @@ until you delete those folders.
   page is open, and for the speed test only when you start it. The calendars are read from their
   own links and servers, over https, and only read.
 - The dashboard keeps your last 40 notifications in memory to show them, and nowhere else.
+- The phone app's port listens on `127.0.0.1` only, and `tailscale serve` is the only way in: it
+  adds HTTPS and admits only devices signed in to your Tailscale account. Each request also needs a
+  paired phone's key, and phones can't use the tablet's own actions (pairing, its screen, its
+  camera). The PC keeps only SHA-256 hashes of the keys, in `~/.config/omarchy-tablet/phones.json`.
+- The helper on the tablet answers phones only from Tailscale addresses, and only with a paired
+  phone's wake key. Removing a phone removes its key from the tablet too.
 - Your tablet's serial number, passwords and pairing keys stay in `~/.config/omarchy-tablet`
   and `~/.config/sunshine-tablet`, outside this repo.
 

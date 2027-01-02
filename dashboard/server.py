@@ -1,7 +1,8 @@
 #!/usr/bin/python3
-"""Desk dashboard for the USB-attached tablet.
+"""Desk dashboard for the USB-attached tablet, and the API of the Desk phone app.
 
-Listens on 127.0.0.1 only; the tablet reaches it through `adb reverse`.
+Listens on 127.0.0.1 only. The tablet reaches port 8777 through `adb reverse`; paired phones
+reach port 8779 through `tailscale serve`, which adds HTTPS and admits only your own devices.
 adb picks the tablet from ANDROID_SERIAL, set in ~/.config/omarchy-tablet/config.
 """
 import base64
@@ -25,8 +26,11 @@ from calendars import Calendars
 from machine import Machine
 from network import Network
 from notices import Notices
+from phones import Phones
 
 PORT = 8777
+PHONE_PORT = 8779
+HELPER_KEYS = "/data/local/tmp/desk-helper.keys"
 HOME = os.path.expanduser("~")
 HERE = os.path.dirname(os.path.abspath(__file__))
 TABLET = f"{HOME}/.local/bin/tablet-monitor"
@@ -38,6 +42,7 @@ SINK, SOURCE = "@DEFAULT_AUDIO_SINK@", "@DEFAULT_AUDIO_SOURCE@"
 VOLUME_MAX = 150
 CONFIG = f"{HOME}/.config/omarchy-tablet"
 SETTINGS = f"{CONFIG}/dashboard.json"
+PHONE_APP = f"{CONFIG}/phone-app.json"
 DECK = f"{CONFIG}/deck.toml"
 DEFAULT_DECK = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "config", "deck.toml")
 # The dashboard's own settings, changed from the tablet.
@@ -64,6 +69,7 @@ COMMANDS = {
     "dnd": ["omarchy", "toggle", "notification", "silencing"],
     "lock": ["omarchy-system-lock"],
     "monitor": [TABLET, "on"],
+    "monitor-off": [TABLET, "off"],
     # The same actions as Omarchy's system menu.
     "screensaver": ["omarchy-launch-screensaver", "force"],
     "suspend": ["systemctl", "suspend"],
@@ -686,6 +692,7 @@ notices = Notices(lambda entry, image, app: app_icon(entry, image, app))
 calendars = Calendars(os.path.join(CONFIG, "calendars.toml"))
 machine = Machine(lambda name: app_icon(name))
 network = Network()
+phones = Phones(f"{CONFIG}/phones.json", lambda: push_wake_keys_soon())
 input_state = {"idle": None, "since": 0.0, "heard": 0.0}
 
 
@@ -737,6 +744,51 @@ def pause_media():
                 dbus(name, "/org/mpris/MediaPlayer2", PLAYER, "Pause")
         except GLib.Error:
             continue
+
+
+def push_wake_keys():
+    """Gives the tablet's helper the wake keys of the paired phones, and notes its Tailscale address."""
+    keys = "".join(f"{h}\n" for h in phones.wake_hashes())
+    done = subprocess.run(["adb", "shell", f"cat > {HELPER_KEYS}.new && chmod 600 {HELPER_KEYS}.new && mv {HELPER_KEYS}.new {HELPER_KEYS}"],
+                          input=keys, capture_output=True, text=True, timeout=15)
+    addresses = re.findall(r"inet (100\.\d+\.\d+\.\d+)/", out(["adb", "shell", "ip -4 -o addr"]))
+    if addresses:
+        write_json(PHONE_APP, {**read_json(PHONE_APP), "tablet": addresses[0]})
+    return done.returncode == 0
+
+
+def push_wake_keys_soon():
+    threading.Thread(target=lambda: push_wake_keys() if tablet()["connected"] else None, daemon=True).start()
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_json(path, data):
+    with open(f"{path}.new", "w") as f:
+        json.dump(data, f, indent=2)
+    os.replace(f"{path}.new", path)
+
+
+@cached(60)
+def tailnet_name():
+    """This PC's name on the Tailscale network, such as desk-pc.tail1234.ts.net."""
+    try:
+        me = json.loads(out(["tailscale", "status", "--json"]) or "{}").get("Self") or {}
+    except ValueError:
+        return None
+    return (me.get("DNSName") or "").rstrip(".") or None
+
+
+@cached(2)
+def monitor_on():
+    return '"name": "TABLET"' in out(["hyprctl", "monitors", "-j"])
 
 
 def state():
@@ -806,6 +858,12 @@ def act(name, arg):
             pause_media()
         if settings["away"]["lock"]:
             spawn(COMMANDS["lock"])
+    elif name == "pair-start":
+        return phones.start()
+    elif name == "pair-cancel":
+        return phones.cancel()
+    elif name == "phone-remove" and isinstance(arg, str):
+        return phones.remove(arg)
     elif name == "brightness" and type(arg) is int and 10 <= arg <= 255:
         out(["adb", "shell", f"settings put system screen_brightness_mode 0; settings put system screen_brightness {arg}"])
     elif name == "workspace" and type(arg) is int and 1 <= arg <= 10:
@@ -865,6 +923,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, body=json.dumps(machine.state()).encode())
         if path == "/network":
             return self.reply(200, body=json.dumps(network.state()).encode())
+        if path == "/phones":
+            return self.reply(200, body=json.dumps({**phones.view(), "address": tailnet_name()}).encode())
         if path == "/deck":
             deck = deck_buttons()
             for b in deck["buttons"]:
@@ -926,17 +986,147 @@ class Handler(BaseHTTPRequestHandler):
             camera.close(proc)
 
 
+# What a paired phone may do: the dashboard's actions, less the tablet's own (its screen,
+# camera and pairing).
+PHONE_ACTIONS = set(COMMANDS) | {
+    "app", "volume", "mic-volume", "app-volume", "app-mute", "output", "input", "record", "deck",
+    "notice-open", "notice-dismiss", "notices-clear", "calendar-refresh", "end-app", "updates-check",
+    "speedtest", "workspace", "media", "timer-start", "timer-pomodoro", "timer-pause", "timer-resume",
+    "timer-stop", "timer-skip", "timer-add",
+}
+PHONE_FILES = {
+    "/": ("phone.html", "text/html; charset=utf-8"),
+    "/manifest.webmanifest": ("phone.webmanifest", "application/manifest+json"),
+    "/sw.js": ("phone-sw.js", "text/javascript"),
+    "/icon.png": ("phone-icon.png", "image/png"),
+}
+PHONE_CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+             "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+
+
+def phone_state():
+    return {**system(), "gpu": gpu(), "audio": audio(), "media": media(), "theme": theme(),
+            "timer": timer.view(), "recording": recording(), "noticeKey": notices.newest(),
+            "monitor": monitor_on(), "ws": workspaces()}
+
+
+class PhoneHandler(Handler):
+    """The phone app's API. Only `tailscale serve` reaches this port, and it only admits devices
+    on your Tailscale network; each request then needs a paired phone's token."""
+
+    def reply(self, code, kind="application/json", body=b"{}", cache="no-store"):
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", PHONE_CSP)
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def trusted(self):
+        # tailscale serve names the Tailscale user; anything else reaching this port is refused.
+        name = tailnet_name()
+        return bool(name) and self.headers.get("Host") == name and bool(self.headers.get("Tailscale-User-Login"))
+
+    def phone(self):
+        auth = self.headers.get("Authorization") or ""
+        return phones.check(auth[7:]) if auth.startswith("Bearer ") else None
+
+    def send_json(self, data):
+        self.reply(200, body=json.dumps(data).encode())
+
+    def do_GET(self):
+        if not self.trusted():
+            return self.reply(403)
+        path = urlparse(self.path).path
+        if path in PHONE_FILES:
+            name, kind = PHONE_FILES[path]
+            with open(f"{HERE}/{name}", "rb") as f:
+                return self.reply(200, kind, f.read(), "no-cache")
+        if path in ("/font", "/font-bold"):
+            return self.reply(200, "font/ttf", font("Bold" if path == "/font-bold" else "Regular"), "max-age=604800")
+        if not path.startswith("/api/"):
+            return self.reply(404)
+        if not self.phone():
+            return self.reply(401)
+        path = path[4:]
+        if path == "/state":
+            return self.send_json(phone_state())
+        if path == "/mixer":
+            return self.send_json(mixer())
+        if path == "/power":
+            return self.send_json(power())
+        if path == "/today":
+            return self.send_json({"calendar": calendars.state, "notices": notices.list()})
+        if path == "/system":
+            return self.send_json(machine.state())
+        if path == "/network":
+            return self.send_json(network.state())
+        if path == "/deck":
+            deck = deck_buttons()
+            for b in deck["buttons"]:
+                b.pop("value")
+            return self.send_json(deck)
+        if path == "/info":
+            return self.send_json({"tablet": read_json(PHONE_APP).get("tablet"), "app": f"https://{tailnet_name()}/"})
+        if path == "/icon":
+            icon = icon_paths.get(urlparse(self.path).query)
+            if not icon:
+                return self.reply(404)
+            with open(icon, "rb") as f:
+                return self.reply(200, "image/svg+xml" if icon.endswith(".svg") else "image/png", f.read(), "max-age=86400")
+        if path == "/art":
+            art = local_art()
+            return self.reply(200, *art) if art else self.reply(404)
+        self.reply(404)
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if not self.trusted() or not 0 <= length <= 1000:
+            self.close_connection = True
+            return self.reply(403)
+        try:
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError
+        except ValueError:
+            return self.reply(400)
+        path = urlparse(self.path).path
+        if path == "/api/pair":
+            keys = phones.pair(data.get("code"), data.get("name") or "Phone")
+            if not keys:
+                time.sleep(1)
+                return self.reply(401)
+            return self.send_json({**keys, "tablet": read_json(PHONE_APP).get("tablet"), "app": f"https://{tailnet_name()}/"})
+        phone = self.phone()
+        if not phone:
+            return self.reply(401)
+        if path == "/api/unpair":
+            return self.reply(200 if phones.remove(phone["id"]) else 400)
+        name = data.get("name")
+        try:
+            ok = path == "/api/do" and name in PHONE_ACTIONS and act(name, data.get("arg"))
+        except (ValueError, AttributeError, TypeError, GLib.Error):
+            ok = False
+        self.reply(200 if ok else 400)
+
+
 def tablet_loop():
     while True:
         if subprocess.run(["adb", "wait-for-usb-device"], capture_output=True).returncode == 0:
             time.sleep(2)
             subprocess.run([TABLET, "plugged"], stdin=subprocess.DEVNULL)
+            push_wake_keys()
             subprocess.run(["adb", "wait-for-usb-disconnect"], capture_output=True)
         time.sleep(3)
 
 
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    phone_server = ThreadingHTTPServer(("127.0.0.1", PHONE_PORT), PhoneHandler)
+    threading.Thread(target=phone_server.serve_forever, daemon=True).start()
     threading.Thread(target=weather_loop, daemon=True).start()
     threading.Thread(target=tablet_loop, daemon=True).start()
     for loop in (timer.loop, notices.loop, calendars.loop, machine.updates_loop, network.traffic_loop, network.ping_loop):

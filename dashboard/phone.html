@@ -141,6 +141,14 @@ dd { margin: 0; color: var(--bright_foreground); text-align: right; }
 .proc { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--selection); font-size: 14px; }
 .proc:first-of-type { border-top: 0; }
 .proc button { padding: 8px 12px; font-size: 13px; }
+.toggle-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; font-size: 15px; }
+.switch { width: 52px; height: 30px; border-radius: 15px; padding: 0; position: relative; flex: none; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
+                 background: var(--foreground); transition: transform .15s; }
+.switch.on::after { transform: translateX(22px); background: var(--background); }
+#push-prefs { display: flex; flex-direction: column; gap: 4px; }
+#push-minutes { display: flex; gap: 6px; padding-left: 4px; }
+#push-minutes button { flex: 1; padding: 8px 0; font-size: 13px; }
 .tile.wide { flex-direction: row; gap: 12px; min-height: 64px; width: 100%; font-size: 15px; }
 .tile.wide b { font-size: 26px; }
 
@@ -343,6 +351,21 @@ dd { margin: 0; color: var(--bright_foreground); text-align: right; }
       <dl id="network"></dl>
     </div>
     <div class="card">
+      <div class="row"><div class="label grow">Notifications</div><button id="push-toggle" hidden>Turn on</button></div>
+      <div class="note" id="push-note"></div>
+      <div id="push-prefs" hidden>
+        <div class="toggle-row"><span class="grow">Timer and Pomodoro</span><button class="switch" data-pref="timer" aria-label="Timer and Pomodoro"></button></div>
+        <div class="toggle-row"><span class="grow">PC notifications when away</span><button class="switch" data-pref="away" aria-label="PC notifications while I'm away"></button></div>
+        <div id="push-minutes">
+          <button data-minutes="2">2 min</button><button data-minutes="5">5 min</button>
+          <button data-minutes="15">15 min</button><button data-minutes="30">30 min</button>
+        </div>
+        <div class="toggle-row"><span class="grow">Show what they say</span><button class="switch" data-pref="content" aria-label="Show what they say"></button></div>
+        <div class="toggle-row"><span class="grow">When the PC turns on</span><button class="switch" data-pref="pc_on" aria-label="When the PC turns on"></button></div>
+        <button id="push-test">Send a test</button>
+      </div>
+    </div>
+    <div class="card">
       <div class="label">This phone</div>
       <div class="note" id="phone-note"></div>
       <div class="label">Trackpad speed</div>
@@ -457,6 +480,7 @@ function go(name) {
     show(name);
     window.scrollTo(0, 0);
     PAGE_REFRESH[name]?.();
+    if (name === "more") refreshPush();
   }
 }
 document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => go(b.dataset.page)));
@@ -961,6 +985,83 @@ async function refreshMore() {
 holdable($("#unpair"), async () => {
   try { await api("/unpair", { method: "POST", body: "{}" }); } catch (e) {}
   unpaired();
+});
+
+// ---- Notifications ----
+// Web Push: the PC encrypts each notification for this phone, and Apple delivers it.
+let pushInfo = null;
+const pushSupported = "PushManager" in window && "Notification" in window && "serviceWorker" in navigator;
+const b64bytes = text => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+async function pushSubscription() {
+  const reg = await navigator.serviceWorker.ready;
+  return { reg, sub: await reg.pushManager.getSubscription() };
+}
+async function refreshPush() {
+  if (!pushSupported) {
+    $("#push-toggle").hidden = true;
+    return setText($("#push-note"), standalone ? "Notifications need iOS 16.4 or later." : "Open Desk from the Home Screen to turn on notifications.");
+  }
+  try { pushInfo = await api("/push"); } catch (e) { return; }
+  const { sub } = await pushSubscription();
+  const on = pushInfo.on && !!sub && Notification.permission === "granted";
+  $("#push-toggle").hidden = false;
+  setText($("#push-toggle"), on ? "Turn off" : "Turn on");
+  $("#push-toggle").dataset.on = on ? "1" : "";
+  $("#push-prefs").hidden = !on;
+  setText($("#push-note"), Notification.permission === "denied"
+    ? "Notifications are off for Desk. Allow them in the iPhone's Settings, Notifications, Desk."
+    : on ? "" : "Get timer alerts, and the PC's notifications while you're away from it.");
+  renderPushPrefs();
+}
+function renderPushPrefs() {
+  const prefs = pushInfo.prefs;
+  document.querySelectorAll("[data-pref]").forEach(b => b.classList.toggle("on", !!prefs[b.dataset.pref]));
+  $("#push-minutes").hidden = !prefs.away;
+  document.querySelectorAll("[data-minutes]").forEach(b => b.classList.toggle("on", Number(b.dataset.minutes) === prefs.away_minutes));
+}
+async function savePush(body) {
+  try { await api("/push", { method: "POST", body: JSON.stringify(body) }); return true; } catch (e) { return false; }
+}
+$("#push-toggle").addEventListener("click", async () => {
+  const button = $("#push-toggle");
+  button.disabled = true;
+  try {
+    if (button.dataset.on) {
+      const { sub } = await pushSubscription();
+      await sub?.unsubscribe();
+      await savePush({ sub: null });
+    } else {
+      // iOS asks only in answer to a tap, so this comes first.
+      if (await Notification.requestPermission() === "granted" && pushInfo) {
+        const { reg, sub: old } = await pushSubscription();
+        await old?.unsubscribe();
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64bytes(pushInfo.key) });
+        if (!await savePush({ sub: sub.toJSON(), prefs: pushInfo.prefs })) setText($("#push-note"), "Couldn't reach the PC. Try again.");
+      }
+    }
+  } catch (e) {
+    setText($("#push-note"), `Couldn't turn on notifications: ${e.message || e}`);
+  }
+  button.disabled = false;
+  refreshPush();
+});
+document.querySelectorAll("[data-pref]").forEach(b => b.addEventListener("click", async () => {
+  if (!pushInfo) return;
+  pushInfo.prefs[b.dataset.pref] = !pushInfo.prefs[b.dataset.pref];
+  renderPushPrefs();
+  await savePush({ prefs: pushInfo.prefs });
+}));
+document.querySelectorAll("[data-minutes]").forEach(b => b.addEventListener("click", async () => {
+  if (!pushInfo) return;
+  pushInfo.prefs.away_minutes = Number(b.dataset.minutes);
+  renderPushPrefs();
+  await savePush({ prefs: pushInfo.prefs });
+}));
+$("#push-test").addEventListener("click", async () => {
+  $("#push-test").disabled = true;
+  const ok = await api("/push-test", { method: "POST", body: "{}" }).then(() => true, () => false);
+  setText($("#push-test"), ok ? "Sent. It can take a few seconds" : "Couldn't send it");
+  setTimeout(() => { setText($("#push-test"), "Send a test"); $("#push-test").disabled = false; }, 4000);
 });
 
 // ---- Trackpad and keyboard ----

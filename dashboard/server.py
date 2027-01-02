@@ -28,6 +28,7 @@ from network import Network
 from notices import Notices
 from phones import Phones
 from pointer import Pointer
+from push import Push, clean_prefs, valid_subscription
 
 PORT = 8777
 PHONE_PORT = 8779
@@ -692,11 +693,35 @@ def press_deck(index):
     return True
 
 
-notices = Notices(lambda entry, image, app: app_icon(entry, image, app))
+notices = Notices(lambda entry, image, app: app_icon(entry, image, app), lambda item: forward_notice(item))
 calendars = Calendars(os.path.join(CONFIG, "calendars.toml"))
 machine = Machine(lambda name: app_icon(name))
 network = Network()
 phones = Phones(f"{CONFIG}/phones.json", lambda: push_wake_keys_soon())
+push = Push(f"{CONFIG}/push-key.pem", phones)
+
+
+def forward_notice(item):
+    """Sends a new PC notification to the phones: timer alerts always, others while you're away."""
+    if item["app"] == "Desk":
+        return push.notify("timer", item["title"], item["body"], tag="timer", urgent=True)
+    title = f"{item['app']}: {item['title']}" if item["title"] else item["app"]
+    push.notify("notice", title, item["body"], tag=f"n{item['key']}", urgent=item["urgent"],
+                away_for=input_idle_for(), app=item["app"])
+
+
+def power_loop():
+    """Tells the phones the PC is on after it starts or wakes. Time asleep shows up as a jump
+    between the clock that counts suspend and the one that doesn't."""
+    if float(read("/proc/uptime").split()[0]) < 600:
+        push.notify("pc_on", "PC is on", "It has started up.", tag="pc")
+    gap = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+    while True:
+        time.sleep(10)
+        now = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+        if now - gap > 30:
+            push.notify("pc_on", "PC is on", "It has woken from sleep.", tag="pc")
+        gap = now
 input_state = {"idle": None, "since": 0.0, "heard": 0.0}
 
 
@@ -1077,6 +1102,9 @@ class PhoneHandler(Handler):
             return self.send_json(deck)
         if path == "/info":
             return self.send_json({"tablet": read_json(PHONE_APP).get("tablet"), "app": f"https://{tailnet_name()}/"})
+        if path == "/push":
+            phone = self.phone()
+            return self.send_json({"key": push.public, "on": bool(phone.get("push")), "prefs": clean_prefs(phone.get("prefs"))})
         if path == "/icon":
             icon = icon_paths.get(urlparse(self.path).query)
             if not icon:
@@ -1090,7 +1118,7 @@ class PhoneHandler(Handler):
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
-        if not self.trusted() or not 0 <= length <= 1000:
+        if not self.trusted() or not 0 <= length <= 2000:
             self.close_connection = True
             return self.reply(403)
         try:
@@ -1111,6 +1139,17 @@ class PhoneHandler(Handler):
             return self.reply(401)
         if path == "/api/unpair":
             return self.reply(200 if phones.remove(phone["id"]) else 400)
+        if path == "/api/push":
+            # {"sub": the phone's subscription, or null to stop, "prefs": which events it wants}
+            sub = data.get("sub", phone.get("push"))
+            if sub is not None and not valid_subscription(sub):
+                return self.reply(400)
+            if sub is not None:
+                sub = {"endpoint": sub["endpoint"], "keys": {"p256dh": sub["keys"]["p256dh"], "auth": sub["keys"]["auth"]}}
+            ok = phones.set_push(phone["id"], sub, clean_prefs(data.get("prefs"), clean_prefs(phone.get("prefs"))))
+            return self.reply(200 if ok else 400)
+        if path == "/api/push-test":
+            return self.reply(200 if push.test(phone) else 400)
         name = data.get("name")
         try:
             ok = path == "/api/do" and name in PHONE_ACTIONS and act(name, data.get("arg"))
@@ -1173,6 +1212,7 @@ if __name__ == "__main__":
     threading.Thread(target=phone_server.serve_forever, daemon=True).start()
     threading.Thread(target=weather_loop, daemon=True).start()
     threading.Thread(target=tablet_loop, daemon=True).start()
+    threading.Thread(target=power_loop, daemon=True).start()
     for loop in (timer.loop, notices.loop, calendars.loop, machine.updates_loop, network.traffic_loop, network.ping_loop):
         threading.Thread(target=loop, daemon=True).start()
     server.serve_forever()

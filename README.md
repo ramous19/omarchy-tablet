@@ -20,7 +20,8 @@ companion for your PC.
 - **Power button:** turn the PC on from the tablet when it is off.
 - **Bar widget:** switch between monitor and dashboard, and see the battery and webcam.
 - **Phone app:** turn the PC on or off, see its stats, control media, volume and the timer,
-  press Deck buttons, and use the phone as a trackpad and keyboard, at home or away, over
+  press Deck buttons, use the phone as a trackpad and keyboard, and get the timer's alerts and
+  the PC's notifications while you're away from it, at home or away, over
   [Tailscale](https://tailscale.com).
 
 <p><img src="audio.png" alt="The audio page" width="49%"> <img src="power.png" alt="The power page" width="49%"></p>
@@ -45,7 +46,7 @@ and an NVIDIA graphics card. Other setups should work, but expect to adjust the 
 
 | Needed for | On the PC | On the tablet |
 |---|---|---|
-| Everything | Omarchy with its Quickshell bar, `android-tools`, `python-gobject`, `python-dateutil`, `wtype` | USB debugging, a USB cable |
+| Everything | Omarchy with its Quickshell bar, `android-tools`, `python-gobject`, `python-dateutil`, `python-cryptography`, `wtype` | USB debugging, a USB cable |
 | Dashboard | | Chrome |
 | Monitor | [Sunshine](https://github.com/LizardByte/Sunshine) | [Moonlight](https://github.com/moonlight-stream/moonlight-android), the same network as the PC |
 | Webcam | `ffmpeg`, `v4l2loopback` | Chrome with camera access |
@@ -219,6 +220,11 @@ above the pad add Esc, Tab, arrows and sticky Ctrl, Alt, Shift and Super for sho
 is set on the More page. It needs your user in the `input` group
 (`sudo usermod -aG input $USER`, then log in again).
 
+**Notifications** are turned on from the More page (iOS 16.4 or later, in the Home Screen app).
+The phone then gets the timer's alerts, the PC's notifications once you've left it for a few
+minutes, and a note when the PC turns on. Each can be turned off, and the PC's notifications can
+show only the app's name. **Send a test** checks that they arrive.
+
 To send files, use [LocalSend](https://localsend.org) on both. Away from home, add the PC in
 LocalSend's favorites by its Tailscale address, since finding devices only works on the same Wi-Fi.
 
@@ -288,6 +294,7 @@ is on the tablet's screen too, so you can go back to the dashboard by touch.
 | `dashboard/phone.html` | The phone app |
 | `dashboard/phones.py` | Pairing phones, and their keys |
 | `dashboard/pointer.py` | The phone's trackpad and keyboard, as a virtual device on the PC |
+| `dashboard/push.py` | Notifications to the phones, with Web Push |
 | `dashboard/phone-sw.js` | Keeps a copy of the phone app on the phone for when the PC is off |
 | `helper/main.go` | The tablet's helper that turns the PC on, for the dashboard and paired phones |
 | `helper/wake.html` | The helper's page that a paired phone opens to turn the PC on |
@@ -361,6 +368,10 @@ until you delete those folders.
   camera). The PC keeps only SHA-256 hashes of the keys, in `~/.config/omarchy-tablet/phones.json`.
 - The helper on the tablet answers phones only from Tailscale addresses, and only with a paired
   phone's wake key. Removing a phone removes its key from the tablet too.
+- Notifications to a phone are encrypted on the PC for that phone alone and delivered by its push
+  service (Apple's, for an iPhone), which can't read them. They're sent only as things happen, and
+  only to the push services of Apple, Google, Mozilla and Microsoft. The PC's signing key is in
+  `~/.config/omarchy-tablet/push-key.pem`.
 - The trackpad's virtual mouse and keyboard exist only while a paired phone has it open, and go
   away within 40 seconds of the phone going quiet. It can type anything, so pair only your own
   phones.

@@ -105,6 +105,24 @@ class Phones:
         self.on_change()
         return True
 
+    def set_push(self, phone_id, sub, prefs=None):
+        """Stores a phone's push subscription (None turns notifications off) and its choices."""
+        with self.lock:
+            for phone in self.phones:
+                if phone["id"] == phone_id:
+                    if sub is None:
+                        phone.pop("push", None)
+                    else:
+                        phone["push"] = sub
+                    if prefs is not None:
+                        phone["prefs"] = prefs
+                    self.save()
+                    return True
+        return False
+
+    def with_push(self):
+        return [p for p in self.phones if p.get("push")]
+
     def wake_hashes(self):
         return [p["wake"] for p in self.phones]
 

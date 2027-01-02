@@ -21,8 +21,9 @@ def plain(text, limit):
 
 
 class Notices:
-    def __init__(self, icon_for):
+    def __init__(self, icon_for, on_new=lambda item: None):
         self.icon_for = icon_for
+        self.on_new = on_new
         self.items = deque(maxlen=KEEP)
         self.lock = threading.Lock()
         self.pending = {}
@@ -74,6 +75,7 @@ class Notices:
                 return
             entry = hint("desktop-entry") or ""
             image = hint("image-path") or icon or ""
+            fresh = True
             with self.lock:
                 self.counter += 1
                 item = {
@@ -88,10 +90,17 @@ class Notices:
                     if old:
                         self.items.remove(old)
                         item["key"], item["id"] = old["key"], replaces
+                        fresh = False
                 self.items.appendleft(item)
                 self.pending[(m.get("sender"), m.get("cookie"))] = item
                 if len(self.pending) > 100:
                     self.pending.pop(next(iter(self.pending)))
+            # Updates to a notification already shown (a download's progress) aren't news.
+            if fresh:
+                try:
+                    self.on_new(item)
+                except Exception as e:  # forwarding must never stop this watch
+                    print(f"notices: forwarding failed: {e}", flush=True)
         elif kind == "method_return":
             with self.lock:
                 item = self.pending.pop((m.get("destination"), m.get("reply_cookie")), None)
